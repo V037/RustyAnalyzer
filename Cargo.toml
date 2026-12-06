@@ -1,0 +1,20 @@
+[workspace]
+resolver = "3"
+members = ["crates/model", "crates/collector", "crates/pmc", "crates/app", "crates/latency"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+model = { path = "crates/model" }
+collector = { path = "crates/collector" }
+pmc = { path = "crates/pmc" }
+latency = { path = "crates/latency" }
+crossbeam-channel = "0.5"
+log = "0.4"
+windows = "0.101"
+
+[profile.release]
+debug = "line-tables-only"

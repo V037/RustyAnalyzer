@@ -1,0 +1,21 @@
+[package]
+name = "latency"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+model.workspace = true
+log.workspace = true
+crossbeam-channel.workspace = true
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_System_Memory",
+    "Win32_System_Performance",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+] }
+
+[[bin]]
+name = "latency-probe"
+path = "src/bin/latency-probe.rs"

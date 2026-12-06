@@ -1,0 +1,22 @@
+[package]
+name = "pmc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+model.workspace = true
+log.workspace = true
+crossbeam-channel.workspace = true
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Diagnostics_Etw",
+    "Win32_System_Threading",
+    "Win32_System_SystemInformation",
+    "Win32_System_Time",
+] }
+
+[[bin]]
+name = "pmc-probe"
+path = "src/bin/pmc-probe.rs"
