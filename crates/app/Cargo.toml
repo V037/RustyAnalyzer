@@ -11,7 +11,7 @@ pmc = { workspace = true, optional = true }
 latency = { workspace = true, optional = true }
 log.workspace = true
 crossbeam-channel.workspace = true
-eframe = { version = "=0.38.0", default-features = false, features = ["wgpu", "default_fonts", "accesskit"] }
+eframe = { version = "=0.38.0", default-features = false, features = ["wgpu", "default_fonts", "accesskit", "persistence"] }
 egui = { version = "=0.38.0", default-features = false }
 egui_extras = "=0.38.0"
 egui_plot = "=0.39.0"

@@ -9,6 +9,10 @@ use super::theme::*;
 use super::{App, ram_parts};
 
 pub fn show(ui: &mut egui::Ui, app: &mut App) {
+    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| show_inner(ui, app));
+}
+
+fn show_inner(ui: &mut egui::Ui, app: &mut App) {
     ui.label(RichText::new("Memory board").strong().size(14.0));
     ui.add_space(4.0);
     if !app.have_data {
@@ -21,9 +25,23 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
         tree.entry(d.socket).or_default().entry(d.channel.unwrap_or('?')).or_default().push(i);
     }
     for (socket, chans) in &tree {
-        ui.label(dim_mono(format!("SOCKET {socket}")));
+        ui.horizontal(|ui| {
+            ui.label(dim_mono(format!("SOCKET {socket}")));
+            ui.label(RichText::new("\u{24D8}").color(DIM)).on_hover_text(
+                "Per-channel and per-stick numbers are estimates: total traffic is split evenly across populated channels (interleaving assumption), then by capacity within a channel. With one populated channel it is exactly 100% to that channel.",
+            );
+        });
+        let mut empty: Vec<String> = Vec::new();
         for (ch, idxs) in chans {
-            channel_row(ui, s, *socket, *ch, idxs);
+            if idxs.iter().any(|&i| s.dimms[i].populated) {
+                channel_row(ui, s, *socket, *ch, idxs);
+                ui.add_space(4.0);
+            } else {
+                empty.push(ch.to_string());
+            }
+        }
+        if !empty.is_empty() {
+            ui.label(dim_mono(format!("CH {}  empty", empty.join(" \u{b7} "))));
             ui.add_space(4.0);
         }
         let populated = chans.values().filter(|v| v.iter().any(|&i| s.dimms[i].populated)).count();
@@ -32,14 +50,17 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
                 .fill(with_alpha(AMBER, 24))
                 .stroke(Stroke::new(1.0, with_alpha(AMBER, 140)))
                 .corner_radius(3.0)
-                .inner_margin(Margin::symmetric(8, 5))
+                .inner_margin(Margin::symmetric(6, 2))
                 .show(ui, |ui| {
-                    ui.label(RichText::new(format!("Single-channel: ~1/{} of possible bandwidth", chans.len())).color(AMBER).size(12.5));
-                });
+                    ui.label(RichText::new(format!("Single-channel: ~1/{} bandwidth", chans.len())).color(AMBER).size(11.5));
+                })
+                .response
+                .on_hover_text(format!(
+                    "Only one of {n} memory channels has a DIMM, so at most ~1/{n} of the platform's possible bandwidth is available. Populate more channels (matching the board's recommended slots) to enable multi-channel interleaving.",
+                    n = chans.len()
+                ));
         }
     }
-    ui.add_space(6.0);
-    ui.label(RichText::new("Per-channel and per-stick numbers are estimates: total traffic is split evenly across populated channels (interleaving assumption), then by capacity within a channel. With one populated channel it is exactly 100% to that channel.").size(11.0).color(DIM));
 
     ui.add_space(10.0);
     ui.separator();

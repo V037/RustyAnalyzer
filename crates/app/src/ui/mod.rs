@@ -1,6 +1,7 @@
 //! UI root: owns the latest snapshot, the 5 minute history and per-tab state.
 
 mod board;
+mod detail;
 mod flow;
 mod history;
 mod latency;
@@ -9,12 +10,13 @@ mod roofline;
 mod statusbar;
 mod theme;
 mod topbar;
+mod verdict;
 
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant, SystemTime};
 
 use crossbeam_channel::Receiver;
-use egui::{Frame, Margin, Panel, RichText};
+use egui::{Frame, Key, Margin, Modifiers, Panel, RichText};
 use model::{MemTotals, PmcStatus, ProcKey, Snapshot};
 
 use crate::source::{SourceControl, UiCommand};
@@ -132,6 +134,27 @@ pub fn pmc_reason(s: &PmcStatus) -> Option<String> {
     }
 }
 
+impl Tab {
+    const ALL: [Tab; 5] = [Tab::Processes, Tab::DataFlow, Tab::Latency, Tab::Roofline, Tab::History];
+
+    fn key(self) -> &'static str {
+        match self {
+            Tab::Processes => "processes",
+            Tab::DataFlow => "flow",
+            Tab::Latency => "latency",
+            Tab::Roofline => "roofline",
+            Tab::History => "history",
+        }
+    }
+
+    fn from_key(s: &str) -> Option<Tab> {
+        Tab::ALL.into_iter().find(|t| t.key() == s)
+    }
+}
+
+/// Frames carrying only pointer movement are rate-limited to this interval.
+const HOVER_FRAME: Duration = Duration::from_millis(33);
+
 pub struct App {
     rx: Receiver<Snapshot>,
     pub ctl: SourceControl,
@@ -142,6 +165,9 @@ pub struct App {
     pub paused: bool,
     pub selected: Option<ProcKey>,
     pub procs: processes::State,
+    detail: detail::State,
+    pub show_board: bool,
+    zoom: f32,
     pub flow: flow::State,
     pub lat: latency::State,
     pub backend: String,
@@ -153,6 +179,11 @@ pub struct App {
     prof: Prof,
     start: Instant,
     pub now: f64,
+    /// `RA_IGNORE_POINTER`, read once at startup.
+    ignore_pointer: bool,
+    /// The current frame's input is pointer movement only (set by `raw_input_hook`).
+    hover_only: bool,
+    last_frame: Instant,
 }
 
 impl App {
@@ -167,23 +198,26 @@ impl App {
                 format!("{:?} · {}", i.backend, i.name)
             })
             .unwrap_or_else(|| "unknown".into());
+        let get = |k: &str| cc.storage.and_then(|s| s.get_string(k));
+        let zoom = get("zoom").and_then(|z| z.parse::<f32>().ok()).filter(|z| (0.5..=3.0).contains(z)).unwrap_or(1.0);
+        if (zoom - 1.0).abs() > f32::EPSILON {
+            cc.egui_ctx.set_zoom_factor(zoom);
+        }
+        // Debug aid: RA_TAB=flow|latency|roofline|history opens that tab first (read once).
+        let tab = std::env::var("RA_TAB").ok().and_then(|v| Tab::from_key(&v)).or_else(|| get("tab").and_then(|v| Tab::from_key(&v))).unwrap_or(Tab::Processes);
         Self {
             rx,
             ctl,
             snap: Snapshot::default(),
             have_data: false,
             hist: History::default(),
-            // Debug aid: RA_TAB=flow|latency|roofline|history opens that tab first.
-            tab: match std::env::var("RA_TAB").as_deref() {
-                Ok("flow") => Tab::DataFlow,
-                Ok("latency") => Tab::Latency,
-                Ok("roofline") => Tab::Roofline,
-                Ok("history") => Tab::History,
-                _ => Tab::Processes,
-            },
+            tab,
             paused: false,
             selected: None,
-            procs: processes::State::default(),
+            procs: get("processes").map_or_else(processes::State::default, |p| processes::State::from_prefs(&p)),
+            detail: detail::State::default(),
+            show_board: get("show_board").is_none_or(|v| v != "0"),
+            zoom,
             flow: flow::State::default(),
             lat: latency::State::default(),
             backend,
@@ -194,6 +228,9 @@ impl App {
             prof: Prof::default(),
             start: Instant::now(),
             now: 0.0,
+            ignore_pointer: std::env::var_os("RA_IGNORE_POINTER").is_some(),
+            hover_only: false,
+            last_frame: Instant::now(),
         }
     }
 
@@ -301,8 +338,8 @@ impl Bench {
 }
 
 impl eframe::App for App {
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
-        if std::env::var_os("RA_IGNORE_POINTER").is_some() {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        if self.ignore_pointer {
             raw.events.retain(|e| {
                 !matches!(e, egui::Event::PointerMoved(_) | egui::Event::PointerButton { .. } | egui::Event::MouseWheel { .. } | egui::Event::PointerGone)
             });
@@ -312,15 +349,40 @@ impl eframe::App for App {
             // Simulated pointer over the first row's Bottleneck chip (debug only; window-size dependent).
             raw.events.push(egui::Event::PointerMoved(egui::pos2(1081.0, 226.0)));
         }
+        // Hover-only frame: input is pointer movement alone, no snapshot waits and no drag / resize
+        // (pointer button held) is in progress. Such frames are coalesced to ~30 fps in `ui`.
+        self.hover_only = !raw.events.is_empty()
+            && raw.events.iter().all(|e| matches!(e, egui::Event::PointerMoved(_) | egui::Event::MouseMoved(_)))
+            && self.rx.is_empty()
+            && !ctx.input(|i| i.pointer.any_down());
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let t0 = Instant::now();
+        let ctx = ui.ctx().clone();
         if log::log_enabled!(log::Level::Trace) {
-            log::trace!("frame {} pass {} idx {} causes: {:?}", ui.ctx().cumulative_frame_nr(), ui.ctx().cumulative_pass_nr(), ui.ctx().current_pass_index(), ui.ctx().repaint_causes());
+            log::trace!("frame {} pass {} idx {} causes: {:?}", ctx.cumulative_frame_nr(), ctx.cumulative_pass_nr(), ctx.current_pass_index(), ctx.repaint_causes());
         }
         self.ui_inner(ui);
-        self.prof.record(t0.elapsed());
+        self.prof.record(t0.elapsed(), ctx.cumulative_pass_nr(), ctx.cumulative_frame_nr());
+        // Final pass of a hover-only frame: sleep out the rest of the 33 ms slot. The event loop is
+        // blocked meanwhile, so further pointer events pile up and are delivered as one frame.
+        if self.hover_only
+            && !ctx.will_discard()
+            && let Some(rest) = HOVER_FRAME.checked_sub(self.last_frame.elapsed())
+        {
+            std::thread::sleep(rest);
+        }
+        if !ctx.will_discard() {
+            self.last_frame = t0;
+        }
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        storage.set_string("tab", self.tab.key().to_string());
+        storage.set_string("show_board", (self.show_board as u8).to_string());
+        storage.set_string("zoom", self.zoom.to_string());
+        storage.set_string("processes", self.procs.to_prefs());
     }
 }
 
@@ -331,13 +393,16 @@ struct Prof {
     total: Duration,
     max: Duration,
     since: Option<Instant>,
+    /// (cumulative pass, cumulative frame) numbers when the window started.
+    nrs: Option<(u64, u64)>,
 }
 
 impl Prof {
-    fn record(&mut self, d: Duration) {
+    fn record(&mut self, d: Duration, pass_nr: u64, frame_nr: u64) {
         if !log::log_enabled!(log::Level::Debug) {
             return;
         }
+        let (p0, f0) = *self.nrs.get_or_insert((pass_nr, frame_nr));
         let since = *self.since.get_or_insert_with(Instant::now);
         self.frames += 1;
         self.total += d;
@@ -345,18 +410,62 @@ impl Prof {
         if since.elapsed() >= Duration::from_secs(5) {
             let secs = since.elapsed().as_secs_f64();
             log::debug!(
-                "ui: {:.1} frames/s, {:.2} ms/frame avg, {:.2} ms max, {:.2}% of one core in ui()",
+                "ui: {:.1} frames/s, {:.2} ms/frame avg, {:.2} ms max, {:.2}% of one core in ui(), {} passes / {} frames",
                 self.frames as f64 / secs,
                 self.total.as_secs_f64() * 1000.0 / self.frames as f64,
                 self.max.as_secs_f64() * 1000.0,
-                self.total.as_secs_f64() / secs * 100.0
+                self.total.as_secs_f64() / secs * 100.0,
+                pass_nr.saturating_sub(p0),
+                frame_nr.saturating_sub(f0)
             );
-            *self = Prof { since: Some(Instant::now()), ..Default::default() };
+            *self = Prof { since: Some(Instant::now()), nrs: Some((pass_nr, frame_nr)), ..Default::default() };
         }
     }
 }
 
 impl App {
+    /// Every shortcut goes through `consume_key`, so a key is handled once (a focused button no
+    /// longer also reacts to Space).
+    fn keyboard(&mut self, ctx: &egui::Context) {
+        let consume = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
+        if consume(Modifiers::NONE, Key::F9) {
+            self.ctl.send(UiCommand::CyclePmcStatus);
+        }
+        if consume(Modifiers::NONE, Key::F10) {
+            self.ctl.send(UiCommand::ToggleCongested);
+        }
+        if consume(Modifiers::COMMAND, Key::F) {
+            self.tab = Tab::Processes;
+            self.procs.request_search_focus();
+        }
+        // Esc also closes open menus / popups; leave it to them then.
+        if !ctx.any_popup_open() && consume(Modifiers::NONE, Key::Escape) {
+            let search_focused = ctx.memory(|m| m.has_focus(processes::search_id()));
+            let cleared = self.procs.clear_search();
+            if search_focused {
+                ctx.memory_mut(|m| m.surrender_focus(processes::search_id()));
+            } else if !cleared {
+                self.selected = None;
+            }
+        }
+        if ctx.egui_wants_keyboard_input() {
+            return;
+        }
+        for (i, t) in Tab::ALL.into_iter().enumerate() {
+            let k = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5][i];
+            if consume(Modifiers::NONE, k) {
+                self.tab = t;
+            }
+        }
+        if consume(Modifiers::NONE, Key::Space) {
+            let p = !self.paused;
+            self.set_paused(p);
+        }
+        if consume(Modifiers::NONE, Key::B) {
+            self.show_board = !self.show_board;
+        }
+    }
+
     fn ui_inner(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         self.ingest();
@@ -365,27 +474,36 @@ impl App {
         {
             self.tab = t;
         }
-        if ctx.input(|i| i.key_pressed(egui::Key::F9)) {
-            self.ctl.send(UiCommand::CyclePmcStatus);
-        }
-        if ctx.input(|i| i.key_pressed(egui::Key::F10)) {
-            self.ctl.send(UiCommand::ToggleCongested);
-        }
-        if ctx.input(|i| i.key_pressed(egui::Key::Space)) && !ctx.egui_wants_keyboard_input() {
-            let p = !self.paused;
-            self.set_paused(p);
-        }
+        self.zoom = ctx.zoom_factor();
+        self.keyboard(&ctx);
 
         let bar = Frame::new().fill(theme::PANEL).inner_margin(Margin::symmetric(10, 6));
         Panel::top("topbar").frame(bar).show_separator_line(true).show(ui, |ui| topbar::show(ui, self));
         Panel::bottom("statusbar")
             .frame(Frame::new().fill(theme::BG).inner_margin(Margin::symmetric(10, 3)))
             .show(ui, |ui| statusbar::show(ui, self));
+        let mut board_open = self.show_board;
         Panel::left("board")
             .frame(Frame::new().fill(theme::PANEL).inner_margin(Margin::same(10)))
             .exact_size(310.0)
             .resizable(false)
-            .show(ui, |ui| board::show(ui, self));
+            .show_collapsible(ui, &mut board_open, |ui| board::show(ui, self));
+        if let Some(key) = self.selected {
+            let mut close = false;
+            Panel::right("detail")
+                .frame(Frame::new().fill(theme::PANEL).inner_margin(Margin::same(10)))
+                .default_size(340.0)
+                .size_range(260.0..=640.0)
+                .resizable(true)
+                .show(ui, |ui| {
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                        close = detail::show(ui, &mut self.detail, key, &self.snap, &self.hist, self.now);
+                    });
+                });
+            if close {
+                self.selected = None;
+            }
+        }
 
         egui::CentralPanel::default().frame(Frame::new().fill(theme::BG).inner_margin(Margin::same(8))).show(ui, |ui| {
             ui.horizontal(|ui| {

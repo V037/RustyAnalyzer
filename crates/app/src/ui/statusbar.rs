@@ -21,6 +21,8 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let ok = app.backend.starts_with("Dx12");
             ui.label(RichText::new(format!("render: {}", app.backend)).size(11.5).color(if ok { GREEN } else { AMBER }));
+            ui.separator();
+            ui.label(RichText::new("Ctrl+F search \u{b7} 1\u{2013}5 tabs \u{b7} Space pause \u{b7} Esc clear \u{b7} B board \u{b7} Ctrl +/\u{2212} zoom").size(11.0).color(DIM));
         });
     });
 }

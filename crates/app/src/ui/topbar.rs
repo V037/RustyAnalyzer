@@ -29,13 +29,14 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
         });
     });
     ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        ram_gauge(ui, app);
-        ui.add_space(16.0);
-        bw_gauge(ui, app);
+    let gw = (ui.available_width() * 0.16).clamp(90.0, 220.0);
+    ui.horizontal_wrapped(|ui| {
+        ram_gauge(ui, app, gw);
+        ui.add_space(10.0);
+        bw_gauge(ui, app, gw);
+        ui.add_space(10.0);
+        latency_strip(ui, app);
     });
-    ui.add_space(2.0);
-    ui.horizontal(|ui| latency_strip(ui, app));
 }
 
 fn pmc_chip(ui: &mut egui::Ui, app: &mut App) {
@@ -65,9 +66,9 @@ fn pmc_chip(ui: &mut egui::Ui, app: &mut App) {
     resp.on_hover_text(tip);
 }
 
-/// Horizontal stacked bar. Returns the bar rect.
-fn stacked_bar(ui: &mut egui::Ui, width: f32, segs: &[(f64, Color32)], total: f64, caption: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 18.0), Sense::hover());
+/// Horizontal stacked bar (no text inside, so contrast never depends on the fill).
+fn stacked_bar(ui: &mut egui::Ui, width: f32, segs: &[(f64, Color32)], total: f64) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 14.0), Sense::hover());
     let p = ui.painter();
     p.rect_filled(rect, 3.0, BG);
     let mut x = rect.left();
@@ -81,48 +82,53 @@ fn stacked_bar(ui: &mut egui::Ui, width: f32, segs: &[(f64, Color32)], total: f6
         }
     }
     p.rect_stroke(rect, 3.0, Stroke::new(1.0, LINE), StrokeKind::Inside);
-    p.text(rect.center(), Align2::CENTER_CENTER, caption, FontId::monospace(11.5), Color32::WHITE);
     resp
 }
 
-fn ram_gauge(ui: &mut egui::Ui, app: &App) {
+fn ram_gauge(ui: &mut egui::Ui, app: &App, gw: f32) {
     let m = &app.snap.mem;
     let r = ram_parts(m);
-    ui.label(dim("RAM"));
-    let segs = [
-        (r.in_use, CYAN),
-        (r.modified, AMBER),
-        (r.standby, with_alpha(CYAN, 90)),
-        (r.free, Color32::TRANSPARENT),
-    ];
-    let cap = format!("{} / {}  ({}%)", fmt_bytes(m.used_phys), fmt_bytes(m.total_phys), m.load_percent);
-    let resp = stacked_bar(ui, 330.0, &segs, r.total, &cap);
-    resp.on_hover_ui(|ui| {
-        ui.label(mono(format!("In use    {}", fmt_bytes(r.in_use as u64))));
-        if r.detailed {
-            ui.label(mono(format!("Modified  {}", fmt_bytes(r.modified as u64))));
-            ui.label(mono(format!("Standby   {}", fmt_bytes(r.standby as u64))));
-            ui.label(mono(format!("Free      {}", fmt_bytes(r.free as u64))));
-        } else {
-            ui.label(dim("Modified/standby/free unavailable (PDH failed)"));
-            ui.label(mono(format!("Available {}", fmt_bytes(r.free as u64))));
-        }
+    ui.horizontal(|ui| {
+        ui.label(dim("RAM"));
+        let segs = [(r.in_use, CYAN), (r.modified, AMBER), (r.standby, with_alpha(CYAN, 90)), (r.free, Color32::TRANSPARENT)];
+        let tip = |ui: &mut egui::Ui| {
+            let line = |ui: &mut egui::Ui, c: Color32, k: &str, v: u64| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("\u{25A0}").color(c));
+                    ui.label(dim_mono(format!("{k:<10}")));
+                    ui.label(mono(fmt_bytes(v)));
+                });
+            };
+            line(ui, CYAN, "In use", r.in_use as u64);
+            if r.detailed {
+                line(ui, AMBER, "Modified", r.modified as u64);
+                line(ui, with_alpha(CYAN, 90), "Standby", r.standby as u64);
+                line(ui, LINE, "Free", r.free as u64);
+            } else {
+                ui.label(dim("Modified/standby/free unavailable (PDH failed)"));
+                line(ui, LINE, "Available", r.free as u64);
+            }
+        };
+        stacked_bar(ui, gw, &segs, r.total).on_hover_ui(tip);
+        ui.label(mono(format!("{} / {}  ({}%)", fmt_bytes(m.used_phys), fmt_bytes(m.total_phys), m.load_percent)));
     });
-    legend(ui, "in use", CYAN);
-    if r.detailed {
-        legend(ui, "modified", AMBER);
-        legend(ui, "standby", with_alpha(CYAN, 90));
-        legend(ui, "free", LINE);
-    }
 }
 
-fn legend(ui: &mut egui::Ui, text: &str, c: Color32) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(8.0, 8.0), Sense::hover());
-    ui.painter().rect_filled(rect, 1.0, c);
-    ui.label(RichText::new(text).size(11.0).color(DIM));
+/// "0.13 / 14.61 GB/s": both numbers in the unit of the denominator.
+fn fmt_ratio_rate(num: f64, den: f64) -> String {
+    let (div, unit, prec) = if den >= 1e9 {
+        (1e9, "GB/s", 2)
+    } else if den >= 1e6 {
+        (1e6, "MB/s", 1)
+    } else if den >= 1e3 {
+        (1e3, "KB/s", 0)
+    } else {
+        (1.0, "B/s", 0)
+    };
+    format!("{:.prec$} / {:.prec$} {unit}", num / div, den / div)
 }
 
-fn bw_gauge(ui: &mut egui::Ui, app: &App) {
+fn bw_gauge(ui: &mut egui::Ui, app: &App, gw: f32) {
     let s = &app.snap;
     let theo: f64 = s.channels.iter().map(|c| c.peak_bytes_per_sec).sum();
     // Gauge against the measured read ceiling once calibrated, else the theoretical peak.
@@ -130,32 +136,31 @@ fn bw_gauge(ui: &mut egui::Ui, app: &App) {
         CalibrationState::Done(c) if c.read_bps > 0.0 => (c.read_bps, true),
         _ => (theo, false),
     };
-    ui.label(dim("DRAM"));
-    ui.label(est_badge());
-    match s.est_total_bytes_per_sec {
-        Some(bw) if peak > 0.0 => {
-            let u = (bw / peak).clamp(0.0, 1.0);
-            let kind = if measured { "measured" } else { "peak" };
-            let cap = format!("{} / {} {kind}  ({:.0}%)", fmt_rate(bw), fmt_rate(peak), u * 100.0);
-            let tip = if measured {
-                format!("Estimated DRAM traffic = LLC misses x 64 B (LLC fill: demand reads, RFO, L2 prefetch).
-Excludes writebacks, non-temporal stores and DMA.
-Scale = MEASURED read ceiling from the calibration run ({}); theoretical peak is {}.", fmt_rate(peak), fmt_rate(theo))
-            } else {
-                "Estimated DRAM traffic = LLC misses x 64 B (LLC fill: demand reads, RFO, L2 prefetch).
-Excludes writebacks, non-temporal stores and DMA.
-Scale = THEORETICAL peak (sum of populated channels, configured MT/s x 8 B). Real hardware tops out lower: use \"Measure ceiling\" on the Latency tab.".to_string()
-            };
-            stacked_bar(ui, 300.0, &[(bw, heat(u as f32))], peak, &cap).on_hover_text(tip);
+    ui.horizontal(|ui| {
+        ui.label(dim("DRAM"));
+        ui.label(est_badge());
+        match s.est_total_bytes_per_sec {
+            Some(bw) if peak > 0.0 => {
+                let u = (bw / peak).clamp(0.0, 1.0);
+                let kind = if measured { "measured" } else { "peak" };
+                let cap = format!("{} {kind}  ({:.0}%)", fmt_ratio_rate(bw, peak), u * 100.0);
+                let tip = if measured {
+                    format!("Estimated DRAM traffic = LLC misses x 64 B (LLC fill: demand reads, RFO, L2 prefetch).\nExcludes writebacks, non-temporal stores and DMA.\nScale = MEASURED read ceiling from the calibration run ({}); theoretical peak is {}.", fmt_rate(peak), fmt_rate(theo))
+                } else {
+                    "Estimated DRAM traffic = LLC misses x 64 B (LLC fill: demand reads, RFO, L2 prefetch).\nExcludes writebacks, non-temporal stores and DMA.\nScale = THEORETICAL peak (sum of populated channels, configured MT/s x 8 B). Real hardware tops out lower: use \"Measure ceiling\" on the Latency tab.".to_string()
+                };
+                stacked_bar(ui, gw, &[(bw, heat(u as f32))], peak).on_hover_text(tip.clone());
+                ui.label(mono(cap)).on_hover_text(tip);
+            }
+            _ => {
+                let why = pmc_reason(&s.pmc_status).unwrap_or_else(|| "no data".into());
+                let (rect, resp) = ui.allocate_exact_size(Vec2::new(gw, 14.0), Sense::hover());
+                ui.painter().rect_stroke(rect, 3.0, Stroke::new(1.0, LINE), StrokeKind::Inside);
+                ui.label(dim_mono("unavailable"));
+                resp.on_hover_text(why);
+            }
         }
-        _ => {
-            let why = pmc_reason(&s.pmc_status).unwrap_or_else(|| "no data".into());
-            let (rect, resp) = ui.allocate_exact_size(Vec2::new(300.0, 18.0), Sense::hover());
-            ui.painter().rect_stroke(rect, 3.0, Stroke::new(1.0, LINE), StrokeKind::Inside);
-            ui.painter().text(rect.center(), Align2::CENTER_CENTER, "unavailable", FontId::monospace(11.5), DIM);
-            resp.on_hover_text(why);
-        }
-    }
+    });
 }
 
 /// "Latency  DRAM 97 ns est. (idle 92) · L3 18 ns   [OK]"
@@ -163,7 +168,7 @@ fn latency_strip(ui: &mut egui::Ui, app: &App) {
     let s = &app.snap;
     ui.label(dim("Latency"));
     let Some(l) = &s.latency else {
-        let (rect, resp) = ui.allocate_exact_size(Vec2::new(300.0, 18.0), Sense::hover());
+        let (rect, resp) = ui.allocate_exact_size(Vec2::new(150.0, 16.0), Sense::hover());
         ui.painter().rect_stroke(rect, 3.0, Stroke::new(1.0, LINE), StrokeKind::Inside);
         ui.painter().text(rect.center(), Align2::CENTER_CENTER, "probe: no data yet", FontId::monospace(11.5), DIM);
         resp.on_hover_text("The pointer-chase latency probe has not reported yet (needs no admin rights).");
