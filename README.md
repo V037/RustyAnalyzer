@@ -78,7 +78,7 @@ Run the tests with `cargo test --workspace`.
 | `latency` | Memory latency probe and RAM speed test |
 | `model` | Shared data types |
 
-The design is described in [docs/GAME_BOTTLENECK.md](docs/GAME_BOTTLENECK.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The architecture document still mentions some pages that have since been removed.
+The design is described in [docs/GAME_BOTTLENECK.md](docs/GAME_BOTTLENECK.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## License
 
