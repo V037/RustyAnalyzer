@@ -150,3 +150,11 @@ mod tests {
         assert_eq!(median(&[3.0, 1.0, 2.0]), 2.0);
     }
 }
+
+/// Width `text` takes on one line.
+pub fn text_width(ui: &egui::Ui, text: &egui::RichText) -> f32 {
+    egui::WidgetText::from(text.clone())
+        .into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::FontSelection::Default)
+        .size()
+        .x
+}

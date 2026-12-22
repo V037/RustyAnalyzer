@@ -4,8 +4,14 @@ use egui::{Color32, FontId, RichText, Sense, Stroke, StrokeKind, Vec2};
 use model::PmcStatus;
 
 use super::theme::*;
+use super::widgets::text_width;
 use super::{App, pmc_reason};
 use crate::source::UiCommand;
+
+const MOCK_KEYS: &str = "F9 counters state  \u{b7}  F10 busy RAM  \u{b7}  F11 scenario";
+const SHORTCUTS: &str = "1\u{2013}5 pages \u{b7} Space pause \u{b7} Esc back \u{b7} Ctrl +/- zoom \u{b7} Ctrl+Shift+F9 record";
+/// Room taken by a separator and the gaps around it.
+const SEP_W: f32 = 24.0;
 
 pub fn show(ui: &mut egui::Ui, app: &mut App) {
     ui.horizontal(|ui| {
@@ -28,15 +34,35 @@ pub fn show(ui: &mut egui::Ui, app: &mut App) {
         }
         ui.separator();
         ui.label(small(format!("sample {:.0} ms", app.interval_ms)));
+        // The rest gives way when the window is narrow: first the shortcuts, then the demo keys,
+        // then the graphics card name.
+        let ok = app.backend.starts_with("Dx12");
+        let backend = RichText::new(format!("render: {}", app.backend)).size(11.5).color(if ok { GREEN } else { AMBER });
+        let backend_w = text_width(ui, &backend);
         if app.ctl.is_mock {
             ui.separator();
-            ui.label(RichText::new("MOCK DATA  ·  F9 counters state  ·  F10 busy RAM  ·  F11 scenario").size(11.5).color(AMBER));
+            let full = RichText::new(format!("MOCK DATA  \u{b7}  {MOCK_KEYS}")).size(11.5).color(AMBER);
+            if text_width(ui, &full) + SEP_W + backend_w <= ui.available_width() {
+                ui.label(full);
+            } else {
+                ui.label(RichText::new("MOCK DATA").size(11.5).color(AMBER)).on_hover_text(MOCK_KEYS);
+            }
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let ok = app.backend.starts_with("Dx12");
-            ui.label(RichText::new(format!("render: {}", app.backend)).size(11.5).color(if ok { GREEN } else { AMBER }));
-            ui.separator();
-            ui.label(RichText::new("1\u{2013}5 pages \u{b7} Space pause \u{b7} Esc back \u{b7} Ctrl +/- zoom \u{b7} Ctrl+Shift+F9 record").size(11.0).color(DIM));
+            if ui.available_width() < 60.0 {
+                return;
+            }
+            ui.add(egui::Label::new(backend).truncate());
+            let keys = RichText::new(SHORTCUTS).size(11.0).color(DIM);
+            let short = RichText::new("Shortcuts").size(11.0).color(DIM);
+            let room = ui.available_width() - 2.0 * SEP_W;
+            if text_width(ui, &keys) <= room {
+                ui.separator();
+                ui.label(keys);
+            } else if text_width(ui, &short) <= room {
+                ui.separator();
+                ui.label(short).on_hover_text(SHORTCUTS);
+            }
         });
     });
 }

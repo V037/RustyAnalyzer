@@ -6,7 +6,7 @@ use model::{Candidate, GameAnalysis, GameVerdict, PmcStatus, RecordingState, Tar
 
 use super::game_style as gs;
 use super::theme::*;
-use super::widgets::{badge, dot, fmt_mmss, frame_graph, meter, swatch};
+use super::widgets::{badge, dot, fmt_mmss, frame_graph, meter, swatch, text_width};
 use super::App;
 use crate::source::UiCommand;
 
@@ -85,22 +85,38 @@ fn picker(ui: &mut egui::Ui, app: &App, acts: &mut Vec<Act>) {
 
 fn candidate_row(ui: &mut egui::Ui, c: &Candidate, sel: bool, acts: &mut Vec<Act>) {
     let col = if c.fps.is_some() { TEXT } else { DIM };
+    let mut tags = vec![match c.fps {
+        Some(f) => mono(format!("{f:.0} fps")).color(GREEN),
+        None => dim("no frames"),
+    }];
+    if c.is_foreground {
+        tags.push(RichText::new("in front").size(11.0).color(CYAN));
+    }
     ui.horizontal(|ui| {
-        if ui.radio(sel, RichText::new(&c.exe).color(col)).clicked() && !sel {
+        // A long name is cut short to leave room for the tags; a row wider than the panel would
+        // push the right column out of the window.
+        let gap = ui.spacing().item_spacing.x;
+        let tags_w: f32 = tags.iter().map(|t| text_width(ui, t) + gap).sum();
+        let name_w = (ui.available_width() - tags_w - 2.0).max(0.0);
+        let resp = ui
+            .scope(|ui| {
+                ui.set_max_width(name_w);
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                ui.radio(sel, RichText::new(&c.exe).color(col))
+            })
+            .inner
+            .on_hover_text(&c.exe);
+        if resp.clicked() && !sel {
             acts.push(Act::SetTarget(TargetSel::Exe(c.exe.clone())));
         }
-        match c.fps {
-            Some(f) => ui.label(mono(format!("{f:.0} fps")).color(GREEN)),
-            None => ui.label(dim("no frames")),
-        };
-        if c.is_foreground {
-            ui.label(RichText::new("in front").size(11.0).color(CYAN));
+        for t in tags {
+            ui.label(t);
         }
     });
     if !c.title.is_empty() {
         ui.horizontal(|ui| {
             ui.add_space(22.0);
-            ui.label(RichText::new(&c.title).size(11.5).color(DIM));
+            ui.add(egui::Label::new(RichText::new(&c.title).size(11.5).color(DIM)).truncate());
         });
     }
 }
