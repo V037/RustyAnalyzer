@@ -2,7 +2,7 @@
 
 **RustyAnalyzer tells you, in plain words, why your game isn't running faster.** It watches the graphics card, the CPU and the memory while you play, names the one thing holding the game back, and suggests what would actually help. It runs on Windows and is written in Rust.
 
-> **Status: early (0.1.0).** It has only been tried with a couple of games on one PC, so treat its verdicts as a hint. Download the .exe from [Releases](https://github.com/V037/RustyAnalyzer/releases/latest), or [build it yourself](#build-and-run).
+> **Status: early (0.1.1).** It has only been tried with a couple of games on one PC, so treat its verdicts as a hint. Download the .exe from [Releases](https://github.com/V037/RustyAnalyzer/releases/latest), or [build it yourself](#build-and-run).
 
 <img src="docs/readme/verdicts.gif" alt="The Game page going through several verdicts: RAM speed, RAM space, stutters, engine, frame limit, graphics card and main CPU thread" width="100%">
 

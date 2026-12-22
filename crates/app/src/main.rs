@@ -24,9 +24,12 @@ fn main() -> eframe::Result {
     setup.instance_descriptor.backends = wgpu::Backends::DX12;
     let wgpu_options = WgpuConfiguration { wgpu_setup: WgpuSetup::CreateNew(setup), ..Default::default() };
 
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon.png")).expect("assets/icon.png is a valid PNG");
+
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("RustyAnalyzer")
+            .with_icon(icon)
             .with_inner_size([1480.0, 760.0])
             .with_min_inner_size([1000.0, 600.0]),
         renderer: eframe::Renderer::Wgpu,
