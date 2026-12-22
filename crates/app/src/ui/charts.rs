@@ -14,7 +14,7 @@ fn time_fmt(v: f64) -> String {
 
 pub fn show(ui: &mut egui::Ui, hist: &History, now: f64) {
     let h = (ui.available_height() - 40.0) / 2.0;
-    ui.label(RichText::new("RAM composition (GB)").strong());
+    ui.label(RichText::new("RAM space used (GB)").strong());
     Plot::new("hist_ram")
         .height(h)
         .allow_scroll(false)

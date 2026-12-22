@@ -83,10 +83,18 @@ pub fn stop_by_name(name: &str) -> u32 {
     unsafe { ControlTraceW(CONTROLTRACE_HANDLE::default(), PCWSTR(w.as_ptr()), &mut p.props, EVENT_TRACE_CONTROL_STOP).0 }
 }
 
+/// Sampled-profile (timer) interval in 100 ns units: 10 ms. The system default is 1 ms; every
+/// profile tick on every CPU is an ETW event with PMC data, so 10 ms cuts that event rate 10x.
+/// Context switches (the primary attribution source) are unaffected; profile ticks only credit
+/// threads that run longer than the interval without switching.
+pub const PROFILE_INTERVAL_100NS: u32 = 100_000;
+
 pub struct Session {
     pub handle: CONTROLTRACE_HANDLE,
     pub name: String,
     stopped: bool,
+    /// System profile interval before we changed it (restored on stop).
+    prev_interval: std::cell::Cell<Option<u32>>,
 }
 
 impl Session {
@@ -113,7 +121,14 @@ impl Session {
             let w = wide(name);
             let rc = unsafe { StartTraceW(&mut handle, PCWSTR(w.as_ptr()), &mut p.props) }.0;
             match rc {
-                0 => return Ok(Session { handle, name: name.to_string(), stopped: false }),
+                0 => {
+                    return Ok(Session {
+                        handle,
+                        name: name.to_string(),
+                        stopped: false,
+                        prev_interval: std::cell::Cell::new(None),
+                    });
+                }
                 ERROR_ACCESS_DENIED => return Err(PmcStatus::NeedsAdmin),
                 ERROR_ALREADY_EXISTS if attempt == 0 => {
                     log::warn!("stale ETW session '{name}' found, stopping it");
@@ -163,8 +178,39 @@ impl Session {
         Ok(())
     }
 
+    /// Set the timer sampled-profile interval (system wide) and remember the old one.
+    fn set_profile_interval(&self) {
+        let mut cur = TRACE_PROFILE_INTERVAL { Source: 0, Interval: 0 };
+        let rc = unsafe {
+            TraceQueryInformation(
+                CONTROLTRACE_HANDLE::default(),
+                TraceSampledProfileIntervalInfo,
+                (&mut cur as *mut TRACE_PROFILE_INTERVAL).cast(),
+                size_of::<TRACE_PROFILE_INTERVAL>() as u32,
+                None,
+            )
+            .0
+        };
+        if rc == 0 && cur.Interval != 0 {
+            self.prev_interval.set(Some(cur.Interval));
+        }
+        let want = TRACE_PROFILE_INTERVAL { Source: 0, Interval: PROFILE_INTERVAL_100NS };
+        let rc = self.set_info(
+            TraceSampledProfileIntervalInfo,
+            (&want as *const TRACE_PROFILE_INTERVAL).cast(),
+            size_of::<TRACE_PROFILE_INTERVAL>(),
+        );
+        if rc != 0 {
+            log::warn!("could not set sampled profile interval ({}), keeping the default", win_err(rc));
+            self.prev_interval.set(None);
+        } else {
+            log::debug!("pmc: sampled profile interval set to 10 ms (was {:?} x100ns)", self.prev_interval.get());
+        }
+    }
+
     /// Enable process/thread (with rundown), cswitch and profile kernel groups.
     pub fn enable_kernel_groups(&self) -> Result<(), PmcStatus> {
+        self.set_profile_interval();
         let mut mask = [0u32; 8]; // PERFINFO_GROUPMASK
         mask[0] = KERNEL_FLAGS;
         let rc = self.set_info(TraceSystemTraceEnableFlagsInfo, mask.as_ptr().cast(), size_of_val(&mask));
@@ -187,6 +233,14 @@ impl Session {
             return;
         }
         self.stopped = true;
+        if let Some(prev) = self.prev_interval.take() {
+            let old = TRACE_PROFILE_INTERVAL { Source: 0, Interval: prev };
+            let _ = self.set_info(
+                TraceSampledProfileIntervalInfo,
+                (&old as *const TRACE_PROFILE_INTERVAL).cast(),
+                size_of::<TRACE_PROFILE_INTERVAL>(),
+            );
+        }
         let mut p = PropsBuf::new(&self.name);
         let rc = unsafe { ControlTraceW(self.handle, PCWSTR::null(), &mut p.props, EVENT_TRACE_CONTROL_STOP).0 };
         if rc != 0 {

@@ -14,6 +14,9 @@ pub const GREEN: Color32 = Color32::from_rgb(0x3F, 0xB9, 0x50);
 /// Highlight for the selected process share.
 pub const VIOLET: Color32 = Color32::from_rgb(0xA3, 0x71, 0xF7);
 
+pub const ORANGE: Color32 = Color32::from_rgb(0xFF, 0x7A, 0x2F);
+pub const YELLOW: Color32 = Color32::from_rgb(0xE8, 0xD4, 0x4D);
+
 pub fn apply(ctx: &egui::Context) {
     let mut v = egui::Visuals::dark();
     v.panel_fill = PANEL;

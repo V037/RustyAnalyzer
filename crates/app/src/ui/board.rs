@@ -27,7 +27,7 @@ fn show_inner(ui: &mut egui::Ui, app: &mut App) {
     for (socket, chans) in &tree {
         ui.horizontal(|ui| {
             ui.label(dim_mono(format!("SOCKET {socket}")));
-            ui.label(RichText::new("\u{24D8}").color(DIM)).on_hover_text(
+            ui.label(RichText::new("(i)").color(DIM)).on_hover_text(
                 "Per-channel and per-stick numbers are estimates: total traffic is split evenly across populated channels (interleaving assumption), then by capacity within a channel. With one populated channel it is exactly 100% to that channel.",
             );
         });

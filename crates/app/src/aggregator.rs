@@ -2,6 +2,7 @@
 //! - `collector` (1 Hz, no admin): RAM totals, slots, processes
 //! - `pmc` (4 Hz, admin): per-process hardware counters
 //! - `latency` (every 2 s, no admin): pointer-chase latency probe, on-demand ceiling calibration
+//! - `frames` (ETW present events), GPU/pressure/window samplers and `analysis` (game mode, see `game`)
 //!
 //! into `model::Snapshot`s for the UI, running the bottleneck classifier on the way.
 
@@ -15,8 +16,11 @@ use model::{
     ProcKey, ProcessRow, Saturation, Snapshot, CongestionLevel,
 };
 
+mod game;
+
 use crate::persist;
 use crate::source::{Repaint, UiCommand};
+use crate::ui::hotkey::{self, Cue};
 
 const TICK: Duration = Duration::from_millis(1000);
 
@@ -24,7 +28,15 @@ pub fn spawn(repaint: Repaint, cmd_rx: Receiver<UiCommand>) -> Receiver<Snapshot
     let (tx, rx) = bounded::<Snapshot>(4);
     std::thread::Builder::new()
         .name("aggregator".into())
-        .spawn(move || Aggregator::new().run(tx, repaint, cmd_rx))
+        .spawn(move || {
+            let mut a = Aggregator::new();
+            a.run(&tx, repaint, cmd_rx);
+            // Every way out of the loop ends here, so closing the app never loses a recording.
+            a.stop_recording();
+            drop(a);
+            // Closing the snapshot channel last tells the UI that saving is done.
+            drop(tx);
+        })
         .expect("spawn aggregator thread");
     rx
 }
@@ -53,6 +65,7 @@ struct Aggregator {
     calib_rx: Option<Receiver<Result<BandwidthCeiling, String>>>,
 
     paused: bool,
+    game: game::GameState,
 }
 
 impl Aggregator {
@@ -100,17 +113,20 @@ impl Aggregator {
             calib_progress: Arc::new(Mutex::new(0.0)),
             calib_rx: None,
             paused: false,
+            game: game::GameState::new(),
         }
     }
 
-    fn run(mut self, tx: Sender<Snapshot>, repaint: Repaint, cmd_rx: Receiver<UiCommand>) {
+    fn run(&mut self, tx: &Sender<Snapshot>, repaint: Repaint, cmd_rx: Receiver<UiCommand>) {
         let never_pmc = never();
         let never_cal = never();
+        let never_frames = never();
         let mut deadline = Instant::now();
         loop {
             let wait = deadline.saturating_duration_since(Instant::now());
             let pmc_sel = self.pmc_rx.clone();
             let cal_sel = self.calib_rx.clone();
+            let frames_sel = self.game.frame_rx.clone();
             select! {
                 recv(pmc_sel.as_ref().unwrap_or(&never_pmc)) -> msg => match msg {
                     Ok(s) => self.pending_pmc.push(s),
@@ -123,10 +139,14 @@ impl Aggregator {
                         self.pmc_session = None;
                     }
                 },
+                recv(frames_sel.as_ref().unwrap_or(&never_frames)) -> msg => match msg {
+                    Ok(batch) => self.game.on_frames(&batch),
+                    Err(_) => self.game.on_frames_closed(),
+                },
                 recv(self.probe_rx) -> msg => if let Ok(s) = msg { self.latency = Some(s) },
                 recv(cal_sel.as_ref().unwrap_or(&never_cal)) -> msg => {
                     self.calib_rx = None;
-                    self.probe.set_paused(false);
+                    self.probe.set_paused(self.game.is_recording());
                     self.calibration = match msg {
                         Ok(Ok(c)) => {
                             log::info!("calibration: read {:.2} GB/s, copy {:.2} GB/s", c.read_bps / 1e9, c.copy_bps / 1e9);
@@ -138,8 +158,8 @@ impl Aggregator {
                     };
                 },
                 recv(cmd_rx) -> cmd => match cmd {
+                    Ok(UiCommand::Shutdown) | Err(_) => return, // UI gone; Drop stops pmc + probe.
                     Ok(c) => self.command(c),
-                    Err(_) => return, // UI gone; Drop stops pmc + probe.
                 },
                 recv(after(wait)) -> _ => {}
             }
@@ -165,15 +185,66 @@ impl Aggregator {
         match cmd {
             UiCommand::RestartAsAdmin => match collector::relaunch_as_admin() {
                 Ok(()) => {
-                    // Stop the ETW session cleanly before exiting.
+                    self.stop_recording();
+                    // Stop the ETW sessions cleanly before exiting.
                     drop(self.pmc_session.take());
+                    self.game.shutdown();
                     std::process::exit(0);
                 }
                 Err(e) => log::warn!("relaunch as admin failed: {e}"),
             },
             UiCommand::SetPaused(p) => self.paused = p,
-            UiCommand::RunCalibration => self.start_calibration(),
+            UiCommand::RunCalibration => {
+                if self.game.is_recording() {
+                    log::info!("calibration ignored: a game session is being recorded");
+                } else {
+                    self.start_calibration();
+                }
+            }
             UiCommand::CyclePmcStatus | UiCommand::ToggleCongested => {} // mock only
+            UiCommand::Shutdown => {} // handled in `run`
+            UiCommand::SetTarget(sel) => self.game.set_target(sel),
+            UiCommand::StartRecording => {
+                self.start_recording();
+            }
+            UiCommand::StopRecording => self.stop_recording(),
+            UiCommand::ToggleRecording => {
+                let cue = if self.game.is_recording() {
+                    self.stop_recording();
+                    Cue::Stopped
+                } else if self.start_recording() {
+                    Cue::Started
+                } else {
+                    Cue::Failed
+                };
+                hotkey::play(cue);
+            }
+        }
+    }
+
+    /// True if a recording was started.
+    fn start_recording(&mut self) -> bool {
+        if self.paused {
+            // Nothing is sampled while paused, so the recording would stay empty.
+            log::info!("recording ignored: the app is paused");
+            return false;
+        }
+        if self.calib_rx.is_some() {
+            log::info!("recording ignored: calibration is running");
+            return false;
+        }
+        let started = self.game.start_recording();
+        if started {
+            // The latency probe pins a core and would disturb the game.
+            self.probe.set_paused(true);
+        }
+        started
+    }
+
+    /// Finish and save a running recording (no-op otherwise).
+    fn stop_recording(&mut self) {
+        if self.game.stop_recording() && self.calib_rx.is_none() {
+            self.probe.set_paused(false);
         }
     }
 
@@ -296,6 +367,21 @@ impl Aggregator {
             _ => None,
         };
 
+        let game = self.game.tick(&game::TickCtx {
+            processes: &processes,
+            procs: &self.procs,
+            pmc: self.pmc_session.as_ref(),
+            pmc_running: running,
+            events_lost,
+            logical_cpus: self.sys.logical_cpus,
+            saturation: saturation.as_ref(),
+            latency_idle_ns: self.latency.as_ref().and_then(|l| l.dram_idle_ns),
+            calibration: &self.calibration,
+            ceiling_bps,
+            total_bps: est_total,
+            dimms: &self.dimms,
+        });
+
         Snapshot {
             taken_at: SystemTime::now(),
             mem: mem_totals,
@@ -313,6 +399,7 @@ impl Aggregator {
             latency: self.latency.clone(),
             calibration: self.calibration.clone(),
             saturation,
+            game,
         }
     }
 }
@@ -378,4 +465,46 @@ fn with_inferred_empty_slots(mut dimms: Vec<DimmInfo>, cpu_name: &str) -> Vec<Di
     }
     dimms.sort_by_key(|d| (d.socket, d.channel, d.slot));
     dimms
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn next(rx: &Receiver<Snapshot>) -> Snapshot {
+        rx.recv_timeout(Duration::from_secs(20)).expect("snapshot")
+    }
+
+    /// Runs the real samplers and saves into %LOCALAPPDATA%, so point that at a scratch folder:
+    /// `LOCALAPPDATA=<dir> cargo test -p app -- --ignored shutdown_saves`.
+    #[test]
+    #[ignore]
+    fn shutdown_saves_a_running_recording() {
+        let recording = |s: &Snapshot| matches!(s.game.recording, model::RecordingState::Recording { .. });
+        let own = std::env::current_exe().unwrap().file_name().unwrap().to_string_lossy().into_owned();
+        let before = analysis::store::list().len();
+        let (cmd, cmd_rx) = bounded(16);
+        let rx = spawn(Arc::new(|| {}), cmd_rx);
+
+        // No such program: the hotkey must not start anything.
+        cmd.send(UiCommand::SetTarget(model::TargetSel::Exe("no-such-game.exe".into()))).unwrap();
+        next(&rx);
+        cmd.send(UiCommand::ToggleRecording).unwrap();
+        for _ in 0..2 {
+            assert!(!recording(&next(&rx)));
+        }
+
+        cmd.send(UiCommand::SetTarget(model::TargetSel::Exe(own.clone()))).unwrap();
+        while next(&rx).game.analysis.is_none() {}
+        cmd.send(UiCommand::ToggleRecording).unwrap();
+        while !recording(&next(&rx)) {}
+        next(&rx);
+
+        // `cmd` stays open, like the sender held by the hotkey thread.
+        cmd.send(UiCommand::Shutdown).unwrap();
+        while rx.recv_timeout(Duration::from_secs(20)).map_err(|e| assert!(e.is_disconnected())).is_ok() {}
+        let saved = analysis::store::list();
+        assert_eq!(saved.len(), before + 1);
+        assert_eq!(analysis::store::load(&saved[0].0).unwrap().exe, own);
+    }
 }

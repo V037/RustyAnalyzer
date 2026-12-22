@@ -1,41 +1,40 @@
-//! UI root: owns the latest snapshot, the 5 minute history and per-tab state.
+//! UI root: owns the latest snapshot, the 5 minute history and per-page state.
+//!
+//! Pages: Game (pick + live + record), Report, My system, History (saved sessions), Advanced.
 
+mod advanced;
 mod board;
-mod detail;
+mod charts;
 mod flow;
-mod history;
+mod game;
+mod game_style;
+mod gauges;
+pub mod hotkey;
 mod latency;
-mod processes;
-mod roofline;
+mod overlay;
+mod report;
+mod sessions;
 mod statusbar;
+mod system;
 mod theme;
 mod topbar;
-mod verdict;
+mod widgets;
 
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant, SystemTime};
 
-use crossbeam_channel::Receiver;
-use egui::{Frame, Key, Margin, Modifiers, Panel, RichText};
-use model::{MemTotals, PmcStatus, ProcKey, Snapshot};
+use crossbeam_channel::{Receiver, RecvTimeoutError};
+use egui::{Frame, Key, Margin, Modifiers, Panel};
+use model::{MemTotals, PmcStatus, ProcKey, RecordingState, SessionReport, Snapshot, TargetSel};
 
 use crate::source::{SourceControl, UiCommand};
 
 /// History window kept for plots and sparklines.
 pub const HISTORY_SECS: f64 = 300.0;
-/// Window of the self-CPU readout in the top bar.
+/// Longest wait for the source to save and stop when the app closes.
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
+/// Window of the self-CPU readout in the status bar.
 pub const SELF_CPU_WINDOW: Duration = Duration::from_secs(10);
-/// Sparkline window in the process table.
-pub const SPARK_SECS: f64 = 60.0;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Tab {
-    Processes,
-    DataFlow,
-    Latency,
-    Roofline,
-    History,
-}
 
 /// RAM composition in bytes (RAMMap style when PDH data exist, otherwise used/avail only).
 #[derive(Clone, Copy, Default)]
@@ -134,21 +133,55 @@ pub fn pmc_reason(s: &PmcStatus) -> Option<String> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Tab {
+    Game,
+    Report,
+    System,
+    History,
+    Advanced,
+}
+
 impl Tab {
-    const ALL: [Tab; 5] = [Tab::Processes, Tab::DataFlow, Tab::Latency, Tab::Roofline, Tab::History];
+    const ALL: [Tab; 5] = [Tab::Game, Tab::Report, Tab::System, Tab::History, Tab::Advanced];
 
     fn key(self) -> &'static str {
         match self {
-            Tab::Processes => "processes",
-            Tab::DataFlow => "flow",
-            Tab::Latency => "latency",
-            Tab::Roofline => "roofline",
+            Tab::Game => "game",
+            Tab::Report => "report",
+            Tab::System => "system",
             Tab::History => "history",
+            Tab::Advanced => "advanced",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Tab::Game => "Game",
+            Tab::Report => "Report",
+            Tab::System => "My system",
+            Tab::History => "History",
+            Tab::Advanced => "Advanced",
         }
     }
 
     fn from_key(s: &str) -> Option<Tab> {
         Tab::ALL.into_iter().find(|t| t.key() == s)
+    }
+}
+
+/// Persistence string for the remembered target ("auto" or "exe:<name>").
+fn target_to_pref(t: &TargetSel) -> String {
+    match t {
+        TargetSel::Auto => "auto".into(),
+        TargetSel::Exe(e) => format!("exe:{e}"),
+    }
+}
+
+fn target_from_pref(s: &str) -> TargetSel {
+    match s.strip_prefix("exe:") {
+        Some(e) if !e.is_empty() => TargetSel::Exe(e.to_string()),
+        _ => TargetSel::Auto,
     }
 }
 
@@ -162,18 +195,18 @@ pub struct App {
     pub have_data: bool,
     pub hist: History,
     pub tab: Tab,
+    prev_tab: Option<Tab>,
     pub paused: bool,
-    pub selected: Option<ProcKey>,
-    pub procs: processes::State,
-    detail: detail::State,
-    pub show_board: bool,
     zoom: f32,
     pub flow: flow::State,
     pub lat: latency::State,
+    adv: advanced::State,
+    sys: system::State,
+    sessions: sessions::State,
     pub backend: String,
     pub interval_ms: f32,
     last_rx: Option<Instant>,
-    /// Recent `self_cpu_percent` samples (time, value) for the 10 s average in the top bar.
+    /// Recent `self_cpu_percent` samples (time, value) for the 10 s average in the status bar.
     self_cpu: VecDeque<(Instant, f32)>,
     bench: Option<Bench>,
     prof: Prof,
@@ -184,6 +217,19 @@ pub struct App {
     /// The current frame's input is pointer movement only (set by `raw_input_hook`).
     hover_only: bool,
     last_frame: Instant,
+    /// Last target the user picked (persisted, re-sent on startup).
+    target_pref: TargetSel,
+    /// A report from the History page shown on the Report page instead of the latest one.
+    viewed_report: Option<SessionReport>,
+    /// A recording just finished and the user has not opened its report yet.
+    report_ready: bool,
+    was_recording: bool,
+    /// Stutters seen since the recording started (for the overlay), and the newest counted time.
+    rec_stutters: u32,
+    rec_stutter_mark: f64,
+    overlay: bool,
+    overlay_pos: Option<egui::Pos2>,
+    _hotkey: Option<hotkey::Handle>,
 }
 
 impl App {
@@ -203,8 +249,17 @@ impl App {
         if (zoom - 1.0).abs() > f32::EPSILON {
             cc.egui_ctx.set_zoom_factor(zoom);
         }
-        // Debug aid: RA_TAB=flow|latency|roofline|history opens that tab first (read once).
-        let tab = std::env::var("RA_TAB").ok().and_then(|v| Tab::from_key(&v)).or_else(|| get("tab").and_then(|v| Tab::from_key(&v))).unwrap_or(Tab::Processes);
+        // Debug aid: RA_TAB=report|system|history|advanced opens that page first (read once).
+        let tab = std::env::var("RA_TAB").ok().and_then(|v| Tab::from_key(&v)).or_else(|| get("tab").and_then(|v| Tab::from_key(&v))).unwrap_or(Tab::Game);
+        let target_pref = get("game_target").map(|v| target_from_pref(&v)).unwrap_or_default();
+        // Re-send the remembered target so the source follows it from the first snapshot on.
+        ctl.send(UiCommand::SetTarget(target_pref.clone()));
+        let overlay = get("overlay").is_some_and(|v| v == "1");
+        let overlay_pos = get("overlay_pos").and_then(|v| {
+            let (x, y) = v.split_once(',')?;
+            Some(egui::pos2(x.parse().ok()?, y.parse().ok()?))
+        });
+        let hotkey = hotkey::start(ctl.sender());
         Self {
             rx,
             ctl,
@@ -212,14 +267,14 @@ impl App {
             have_data: false,
             hist: History::default(),
             tab,
+            prev_tab: None,
             paused: false,
-            selected: None,
-            procs: get("processes").map_or_else(processes::State::default, |p| processes::State::from_prefs(&p)),
-            detail: detail::State::default(),
-            show_board: get("show_board").is_none_or(|v| v != "0"),
             zoom,
             flow: flow::State::default(),
             lat: latency::State::default(),
+            adv: advanced::State::from_pref(get("adv_sub").as_deref()),
+            sys: system::State::default(),
+            sessions: sessions::State::default(),
             backend,
             interval_ms: 500.0,
             last_rx: None,
@@ -231,6 +286,15 @@ impl App {
             ignore_pointer: std::env::var_os("RA_IGNORE_POINTER").is_some(),
             hover_only: false,
             last_frame: Instant::now(),
+            target_pref,
+            viewed_report: None,
+            report_ready: false,
+            was_recording: false,
+            rec_stutters: 0,
+            rec_stutter_mark: f64::NEG_INFINITY,
+            overlay,
+            overlay_pos,
+            _hotkey: hotkey,
         }
     }
 
@@ -250,10 +314,33 @@ impl App {
                 self.self_cpu.pop_front();
             }
             self.now = (now - self.start).as_secs_f64();
+            self.track_recording(&s);
             self.hist.push(self.now, &s);
             self.snap = s;
             self.have_data = true;
         }
+    }
+
+    /// Recording transitions, the "report ready" hint and the stutter counter of the overlay.
+    fn track_recording(&mut self, s: &Snapshot) {
+        let rec = matches!(s.game.recording, RecordingState::Recording { .. });
+        let newest = s.game.analysis.as_ref().and_then(|a| a.frames.stutters.iter().map(|x| x.at_secs).reduce(f64::max));
+        if rec && !self.was_recording {
+            self.rec_stutters = 0;
+            self.rec_stutter_mark = newest.unwrap_or(f64::NEG_INFINITY);
+            self.report_ready = false;
+            self.viewed_report = None;
+        } else if rec && let Some(a) = &s.game.analysis {
+            let mark = self.rec_stutter_mark;
+            self.rec_stutters += a.frames.stutters.iter().filter(|x| x.at_secs > mark).count() as u32;
+            if let Some(n) = newest {
+                self.rec_stutter_mark = self.rec_stutter_mark.max(n);
+            }
+        }
+        if self.was_recording && !rec && s.game.last_report.is_some() {
+            self.report_ready = true;
+        }
+        self.was_recording = rec;
     }
 
     /// Average of the self-CPU samples of the last [`SELF_CPU_WINDOW`] (falls back to the latest).
@@ -268,13 +355,35 @@ impl App {
         self.paused = p;
         self.ctl.send(UiCommand::SetPaused(p));
     }
+
+    pub fn is_recording(&self) -> bool {
+        matches!(self.snap.game.recording, RecordingState::Recording { .. })
+    }
+
+    pub fn set_target(&mut self, sel: TargetSel) {
+        self.target_pref = sel.clone();
+        self.ctl.send(UiCommand::SetTarget(sel));
+    }
+
+    pub fn set_recording(&mut self, start: bool) {
+        if start && self.paused {
+            self.set_paused(false); // nothing is sampled (or recorded) while paused
+        }
+        self.ctl.send(if start { UiCommand::StartRecording } else { UiCommand::StopRecording });
+    }
+
+    /// Show the newest finished report (or `r`, from the History page) on the Report page.
+    pub fn open_report(&mut self, r: Option<SessionReport>) {
+        self.viewed_report = r;
+        self.report_ready = false;
+        self.tab = Tab::Report;
+    }
 }
 
-/// Debug aid: `RA_BENCH=<settle_s>,<measure_s>` walks Processes, Latency, Data flow and Processes
-/// again (the last one with a simulated pointer over the first Bottleneck chip), logging
-/// `bench: begin <name>` / `bench: end <name>` at info level so an external script can read the
-/// process CPU time between them. `RA_IGNORE_POINTER=1` drops real pointer input (so the user's
-/// mouse cannot disturb a measurement).
+/// Debug aid: `RA_BENCH=<settle_s>,<measure_s>` walks Game, Advanced, My system and Game again
+/// (the last one with a simulated pointer), logging `bench: begin <name>` / `bench: end <name>` at
+/// info level so an external script can read the process CPU time between them.
+/// `RA_IGNORE_POINTER=1` drops real pointer input (so the user's mouse cannot disturb a measurement).
 struct Bench {
     start: Instant,
     settle: f64,
@@ -286,10 +395,10 @@ struct Bench {
 }
 
 const BENCH_SEGMENTS: [(&str, Tab, bool); 4] = [
-    ("processes", Tab::Processes, false),
-    ("latency", Tab::Latency, false),
-    ("flow", Tab::DataFlow, false),
-    ("processes+hover", Tab::Processes, true),
+    ("game", Tab::Game, false),
+    ("advanced", Tab::Advanced, false),
+    ("system", Tab::System, false),
+    ("game+hover", Tab::Game, true),
 ];
 
 impl Bench {
@@ -346,8 +455,8 @@ impl eframe::App for App {
         }
         if let Some(b) = self.bench.as_mut().filter(|b| b.hover && !b.injected) {
             b.injected = true;
-            // Simulated pointer over the first row's Bottleneck chip (debug only; window-size dependent).
-            raw.events.push(egui::Event::PointerMoved(egui::pos2(1081.0, 226.0)));
+            // Simulated pointer over the verdict card (debug only; window-size dependent).
+            raw.events.push(egui::Event::PointerMoved(egui::pos2(700.0, 250.0)));
         }
         // Hover-only frame: input is pointer movement alone, no snapshot waits and no drag / resize
         // (pointer button held) is in progress. Such frames are coalesced to ~30 fps in `ui`.
@@ -355,6 +464,11 @@ impl eframe::App for App {
             && raw.events.iter().all(|e| matches!(e, egui::Event::PointerMoved(_) | egui::Event::MouseMoved(_)))
             && self.rx.is_empty()
             && !ctx.input(|i| i.pointer.any_down());
+    }
+
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        // The compact overlay is a transparent window; the main window paints its own background.
+        [0.0, 0.0, 0.0, 0.0]
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -380,9 +494,30 @@ impl eframe::App for App {
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         storage.set_string("tab", self.tab.key().to_string());
-        storage.set_string("show_board", (self.show_board as u8).to_string());
         storage.set_string("zoom", self.zoom.to_string());
-        storage.set_string("processes", self.procs.to_prefs());
+        storage.set_string("game_target", target_to_pref(&self.target_pref));
+        storage.set_string("overlay", (self.overlay as u8).to_string());
+        if let Some(p) = self.overlay_pos {
+            storage.set_string("overlay_pos", format!("{:.0},{:.0}", p.x, p.y));
+        }
+        storage.set_string("adv_sub", self.adv.to_pref().to_string());
+    }
+
+    /// Let the source save a running recording before the process ends. The source closes the
+    /// snapshot channel when it is done; draining it meanwhile keeps its sends from blocking.
+    fn on_exit(&mut self) {
+        self.ctl.send(UiCommand::Shutdown);
+        let deadline = Instant::now() + SHUTDOWN_TIMEOUT;
+        loop {
+            match self.rx.recv_deadline(deadline) {
+                Ok(_) => {}
+                Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => {
+                    log::warn!("the data source did not stop in time");
+                    break;
+                }
+            }
+        }
     }
 }
 
@@ -423,6 +558,7 @@ impl Prof {
     }
 }
 
+
 impl App {
     /// Every shortcut goes through `consume_key`, so a key is handled once (a focused button no
     /// longer also reacts to Space).
@@ -434,18 +570,15 @@ impl App {
         if consume(Modifiers::NONE, Key::F10) {
             self.ctl.send(UiCommand::ToggleCongested);
         }
-        if consume(Modifiers::COMMAND, Key::F) {
-            self.tab = Tab::Processes;
-            self.procs.request_search_focus();
+        if consume(Modifiers::NONE, Key::F11) {
+            crate::mock::cycle_scenario();
         }
         // Esc also closes open menus / popups; leave it to them then.
         if !ctx.any_popup_open() && consume(Modifiers::NONE, Key::Escape) {
-            let search_focused = ctx.memory(|m| m.has_focus(processes::search_id()));
-            let cleared = self.procs.clear_search();
-            if search_focused {
-                ctx.memory_mut(|m| m.surrender_focus(processes::search_id()));
-            } else if !cleared {
-                self.selected = None;
+            if self.viewed_report.is_some() {
+                self.viewed_report = None;
+            } else if self.tab != Tab::Game {
+                self.tab = Tab::Game;
             }
         }
         if ctx.egui_wants_keyboard_input() {
@@ -461,9 +594,6 @@ impl App {
             let p = !self.paused;
             self.set_paused(p);
         }
-        if consume(Modifiers::NONE, Key::B) {
-            self.show_board = !self.show_board;
-        }
     }
 
     fn ui_inner(&mut self, ui: &mut egui::Ui) {
@@ -476,70 +606,39 @@ impl App {
         }
         self.zoom = ctx.zoom_factor();
         self.keyboard(&ctx);
+        if self.prev_tab != Some(self.tab) {
+            self.prev_tab = Some(self.tab);
+            if self.tab == Tab::History {
+                self.sessions.refresh();
+            }
+        }
 
         let bar = Frame::new().fill(theme::PANEL).inner_margin(Margin::symmetric(10, 6));
         Panel::top("topbar").frame(bar).show_separator_line(true).show(ui, |ui| topbar::show(ui, self));
         Panel::bottom("statusbar")
             .frame(Frame::new().fill(theme::BG).inner_margin(Margin::symmetric(10, 3)))
             .show(ui, |ui| statusbar::show(ui, self));
-        let mut board_open = self.show_board;
-        Panel::left("board")
-            .frame(Frame::new().fill(theme::PANEL).inner_margin(Margin::same(10)))
-            .exact_size(310.0)
-            .resizable(false)
-            .show_collapsible(ui, &mut board_open, |ui| board::show(ui, self));
-        if let Some(key) = self.selected {
-            let mut close = false;
-            Panel::right("detail")
-                .frame(Frame::new().fill(theme::PANEL).inner_margin(Margin::same(10)))
-                .default_size(340.0)
-                .size_range(260.0..=640.0)
-                .resizable(true)
-                .show(ui, |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                        close = detail::show(ui, &mut self.detail, key, &self.snap, &self.hist, self.now);
-                    });
-                });
-            if close {
-                self.selected = None;
-            }
-        }
 
         egui::CentralPanel::default().frame(Frame::new().fill(theme::BG).inner_margin(Margin::same(8))).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                for (tab, label) in [
-                    (Tab::Processes, "Processes"),
-                    (Tab::DataFlow, "Data flow"),
-                    (Tab::Latency, "Latency"),
-                    (Tab::Roofline, "Roofline"),
-                    (Tab::History, "History"),
-                ] {
-                    let sel = self.tab == tab;
-                    let text = if sel { RichText::new(label).color(theme::CYAN).strong() } else { RichText::new(label) };
-                    if ui.selectable_label(sel, text).clicked() {
-                        self.tab = tab;
-                    }
-                }
-                if self.paused {
-                    ui.label(RichText::new("PAUSED").color(theme::AMBER).strong());
-                }
-            });
-            ui.add_space(4.0);
             if !self.have_data {
                 ui.label(theme::dim("Waiting for first snapshot..."));
                 return;
             }
             match self.tab {
-                Tab::Processes => processes::show(ui, &mut self.procs, &self.snap, &self.hist, self.now, &mut self.selected),
-                Tab::Latency => latency::show(ui, &mut self.lat, &self.snap, &self.hist, self.now, &self.ctl),
-                Tab::DataFlow => flow::show(ui, &mut self.flow, &self.snap, self.selected),
-                Tab::Roofline => roofline::show(ui, &self.snap, &mut self.selected),
-                Tab::History => history::show(ui, &self.hist, self.now),
+                Tab::Game => game::show(ui, self),
+                Tab::Report => report::show(ui, self),
+                Tab::System => system::show(ui, self),
+                Tab::History => sessions::show(ui, self),
+                Tab::Advanced => advanced::show(ui, self),
             }
         });
 
-        // Animation only on the Data flow tab; everything else repaints on new data (source wakes us).
-        if self.tab == Tab::DataFlow && !self.flow.reduced_motion && !self.paused {
+        if self.overlay {
+            overlay::show(&ctx, self);
+        }
+
+        // Animation only on Advanced > Data flow; everything else repaints on new data (source wakes us).
+        if self.tab == Tab::Advanced && self.adv.animating() && !self.flow.reduced_motion && !self.paused {
             // 30 fps: the particles are dt-driven and slow (phase 0.22/s); 60 fps doubled the
             // render + present cost (about 12% of a core) for no visible gain.
             ctx.request_repaint_after(Duration::from_millis(33));

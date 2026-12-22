@@ -2,7 +2,7 @@
 //! Particle density follows a log scale of the rate on each link.
 
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Vec2, pos2};
-use model::{PmcStatus, ProcKey, Snapshot};
+use model::{PmcStatus, Snapshot};
 
 use super::pmc_reason;
 use super::theme::*;
@@ -86,7 +86,7 @@ fn label(p: &egui::Painter, at: Pos2, lines: &[String], color: Color32) {
     }
 }
 
-pub fn show(ui: &mut egui::Ui, st: &mut State, snap: &Snapshot, selected: Option<ProcKey>) {
+pub fn show(ui: &mut egui::Ui, st: &mut State, snap: &Snapshot) {
     let running = snap.pmc_status == PmcStatus::Running;
     let dt = ui.ctx().input(|i| i.stable_dt).min(0.1);
     if !st.reduced_motion {
@@ -108,11 +108,8 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, snap: &Snapshot, selected: Option
     let total_bw = snap.est_total_bytes_per_sec.filter(|_| running).unwrap_or(0.0);
     let pt = snap.pmc_total_per_sec.filter(|_| running);
     let (misses, refs, instr, cycles) = pt.map(|c| (c.llc_misses as f64, c.llc_references as f64, c.instructions as f64, c.cycles as f64)).unwrap_or_default();
-    let sel_row = selected.and_then(|k| snap.processes.iter().find(|r| r.mem.key == k));
-    let sel_bw = sel_row.and_then(|r| r.est_bytes_per_sec).filter(|_| running).unwrap_or(0.0);
-    let sel_instr = sel_row.and_then(|r| r.pmc).filter(|_| running).map(|c| c.instructions as f64).unwrap_or(0.0);
-    let share_bw = if total_bw > 0.0 { (sel_bw / total_bw) as f32 } else { 0.0 };
-    let share_instr = if instr > 0.0 { (sel_instr / instr) as f32 } else { 0.0 };
+    let share_bw = 0.0f32;
+    let share_instr = 0.0f32;
 
     let size = ui.available_size();
     let (rect, _) = ui.allocate_exact_size(Vec2::new(size.x, (size.y - 28.0).max(200.0)), Sense::hover());
@@ -230,15 +227,6 @@ pub fn show(ui: &mut egui::Ui, st: &mut State, snap: &Snapshot, selected: Option
     // Footer.
     let foot = rect.left_bottom() + Vec2::new(0.0, -2.0);
     p.text(foot, Align2::LEFT_BOTTOM, format!("stall estimate = LLC misses/s x {dram_ns:.0} ns ({ns_tag} loaded DRAM latency; core-seconds per second, overlapping misses not modelled)"), FontId::proportional(11.0), DIM);
-    match (sel_row, running) {
-        (Some(r), true) => {
-            let t = format!("selected: {}  {} est. = {:.1}% of DRAM traffic", r.mem.name, fmt_rate(sel_bw), share_bw * 100.0);
-            p.text(rect.right_bottom() + Vec2::new(0.0, -2.0), Align2::RIGHT_BOTTOM, t, FontId::proportional(12.0), VIOLET);
-        }
-        _ => {
-            p.text(rect.right_bottom() + Vec2::new(0.0, -2.0), Align2::RIGHT_BOTTOM, "select a process in the table to highlight its share (violet)", FontId::proportional(11.0), DIM);
-        }
-    }
 }
 
 fn theme_dim(s: &str) -> RichText {

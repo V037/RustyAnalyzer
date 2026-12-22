@@ -13,7 +13,7 @@ use model::Snapshot;
 pub type Repaint = Arc<dyn Fn() + Send + Sync>;
 
 /// Commands from the UI to the data source.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UiCommand {
     /// User clicked "Restart as admin". Live source: call `collector::relaunch_as_admin()` and,
     /// on Ok, exit the process. Mock: logs only.
@@ -28,6 +28,19 @@ pub enum UiCommand {
     RunCalibration,
     /// Mock only (F10): toggle a "congested" scenario (high DRAM bandwidth). Live: ignore.
     ToggleCongested,
+    /// Game mode: choose what to analyse (Auto = foreground app presenting frames).
+    SetTarget(model::TargetSel),
+    /// Game mode: start a recording of the current target (button).
+    StartRecording,
+    /// Game mode: stop recording; the source builds a SessionReport, saves it, and publishes it in
+    /// `Snapshot.game.last_report`.
+    StopRecording,
+    /// Global hotkey: start or stop, whichever applies. The source decides (it owns the recording
+    /// state) and plays the sound that matches what really happened.
+    ToggleRecording,
+    /// The app is closing: finish and save a running recording, then end the source thread. The
+    /// snapshot channel closes once everything is saved and stopped.
+    Shutdown,
 }
 
 /// Handle used by the UI to talk to the source thread.
@@ -43,6 +56,11 @@ impl SourceControl {
 
     pub fn send(&self, cmd: UiCommand) {
         let _ = self.tx.send(cmd);
+    }
+
+    /// A clone of the command sender for threads that talk to the source directly (global hotkey).
+    pub fn sender(&self) -> Sender<UiCommand> {
+        self.tx.clone()
     }
 }
 

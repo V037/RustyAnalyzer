@@ -8,7 +8,15 @@ use std::time::{Duration, SystemTime};
 use crossbeam_channel::{Receiver, RecvTimeoutError};
 use model::*;
 
+mod game;
+
 use crate::source::{Repaint, UiCommand};
+use crate::ui::hotkey::{self, Cue};
+
+/// F11 in the UI: advance the mock game scenario (Capped, Gpu, CpuMainThread, ...).
+pub fn cycle_scenario() {
+    game::SCENARIO_BUMP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
 
 const TICK: Duration = Duration::from_millis(500);
 const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
@@ -463,6 +471,7 @@ fn run(tx: crossbeam_channel::Sender<Snapshot>, repaint: Repaint, cmd_rx: Receiv
     let mut lat: Option<LatencySample> = None;
     let mut classifier = Classifier::default();
     let mut tick = TICK;
+    let mut game = game::MockGame::new();
 
     loop {
         // Wait for the next tick, handling commands as they arrive.
@@ -479,7 +488,9 @@ fn run(tx: crossbeam_channel::Sender<Snapshot>, repaint: Repaint, cmd_rx: Receiv
                 }
                 Ok(UiCommand::RestartAsAdmin) => log::info!("mock: RestartAsAdmin requested (no-op in mock)"),
                 Ok(UiCommand::RunCalibration) => {
-                    if cal_start.is_none() {
+                    if game.is_recording() {
+                        log::info!("mock: calibration refused while recording");
+                    } else if cal_start.is_none() {
                         log::info!("mock: calibration started");
                         cal_start = Some(t);
                         cal = CalibrationState::Running(0.0);
@@ -489,8 +500,25 @@ fn run(tx: crossbeam_channel::Sender<Snapshot>, repaint: Repaint, cmd_rx: Receiv
                     congested = !congested;
                     log::info!("mock: congested scenario = {congested}");
                 }
+                Ok(UiCommand::SetTarget(t)) => game.set_target(t),
+                Ok(UiCommand::StartRecording) => game.start(),
+                Ok(UiCommand::ToggleRecording) => {
+                    let was = game.is_recording();
+                    if was { game.stop() } else { game.start() }
+                    hotkey::play(match (was, game.is_recording()) {
+                        (true, _) => Cue::Stopped,
+                        (false, true) => Cue::Started,
+                        (false, false) => Cue::Failed,
+                    });
+                    break;
+                }
+                Ok(UiCommand::StopRecording) => {
+                    game.stop();
+                    // Publish the report right away instead of waiting for the tick.
+                    break;
+                }
                 Err(RecvTimeoutError::Timeout) => break,
-                Err(RecvTimeoutError::Disconnected) => return,
+                Ok(UiCommand::Shutdown) | Err(RecvTimeoutError::Disconnected) => return,
             }
         }
         if paused {
@@ -697,6 +725,7 @@ fn run(tx: crossbeam_channel::Sender<Snapshot>, repaint: Repaint, cmd_rx: Receiv
             latency: lat.clone(),
             calibration: cal.clone(),
             saturation,
+            game: game.tick(dt, None),
         };
         if tx.try_send(snap).is_err() {
             // UI is behind or gone; drop the snapshot (disconnected is detected via the command channel).

@@ -219,6 +219,8 @@ pub struct Snapshot {
     pub latency: Option<LatencySample>,
     pub calibration: CalibrationState,
     pub saturation: Option<Saturation>,
+    /// Game bottleneck mode.
+    pub game: GameSnapshot,
 }
 
 impl Default for Snapshot {
@@ -240,6 +242,7 @@ impl Default for Snapshot {
             latency: None,
             calibration: CalibrationState::NotRun,
             saturation: None,
+            game: GameSnapshot::default(),
         }
     }
 }
@@ -391,4 +394,255 @@ pub enum CongestionLevel {
     Loaded,
     /// Sustained: utilisation > 50% and latency >= 1.25x idle for 3 samples.
     Congested,
+}
+
+// ---------------------------------------------------------------------------
+// Game bottleneck mode (docs/GAME_BOTTLENECK.md). Owned by the architect.
+// ---------------------------------------------------------------------------
+
+/// What the user chose to analyse. Followed by exe name so a relaunch (Roblox starts a new
+/// process per server) keeps the same session.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum TargetSel {
+    /// Lock onto the foreground app that is presenting frames.
+    #[default]
+    Auto,
+    /// A specific executable, matched case-insensitively (e.g. "RobloxPlayerBeta.exe").
+    Exe(String),
+}
+
+/// An app that can be picked: has a visible top-level window and/or presents frames.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Candidate {
+    pub pid: u32,
+    pub exe: String,
+    pub title: String,
+    /// Frames per second over the last ~2 s, None if not presenting.
+    pub fps: Option<f32>,
+    pub is_foreground: bool,
+}
+
+/// How frames reach the screen (from DxgKrnl / DXGI events; Unknown if not determined).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PresentMode {
+    #[default]
+    Unknown,
+    /// Composed by DWM (windowed / borderless without independent flip).
+    Composed,
+    /// Independent flip / hardware flip (borderless or fullscreen, low latency).
+    IndependentFlip,
+    /// Legacy exclusive fullscreen.
+    ExclusiveFullscreen,
+}
+
+/// One unusually long frame.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stutter {
+    /// Seconds since the session (or app) started, on the snapshot clock.
+    pub at_secs: f64,
+    pub frame_ms: f32,
+    /// Plain-language cause if one correlated ("disk loading", "paging", "Chrome spiked"), else None.
+    pub cause: Option<String>,
+}
+
+/// Frame statistics of the target over the analysis window (~5 s live, whole session in reports).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct FrameStats {
+    pub pid: u32,
+    pub fps_avg: f32,
+    pub frame_ms_avg: f32,
+    /// 99th percentile frame time.
+    pub frame_ms_p99: f32,
+    /// 1000 / p99, "1% low".
+    pub low1_fps: f32,
+    /// SyncInterval of the last present (0 = V-Sync off), None if unknown (e.g. Vulkan).
+    pub sync_interval: Option<u32>,
+    pub present_mode: PresentMode,
+    /// Thread that calls Present most often (the render/main thread candidate).
+    pub presenter_tid: Option<u32>,
+    /// Recent frame times in ms, oldest first (≤ 600 entries) for the graph.
+    pub recent_ms: Vec<f32>,
+    pub stutters: Vec<Stutter>,
+}
+
+/// One thread of the target process over the last interval.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ThreadStat {
+    pub tid: u32,
+    pub name: Option<String>,
+    /// Run time / wall time, 0..=1 (fraction of one logical CPU).
+    pub busy: f32,
+    pub counts: PmcCounts,
+    pub is_presenter: bool,
+    /// Fraction of wall time spent in Sleep-like waits (CSwitch OldThreadWaitReason DelayExecution),
+    /// 0..=1. A high value on the main thread suggests an engine frame limiter.
+    pub sleep_share: f32,
+}
+
+/// GPU-side signals for the target (PDH, no handles to the game).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct GpuStats {
+    /// Max over engines of the target's GPU engine utilisation (3D usually), 0..=1.
+    pub util: f32,
+    /// Whole-adapter busiest engine, 0..=1 (other apps included).
+    pub adapter_util: f32,
+    pub proc_dedicated_bytes: u64,
+    pub proc_shared_bytes: u64,
+    pub adapter_dedicated_used: u64,
+    /// 0 if unknown.
+    pub adapter_dedicated_total: u64,
+}
+
+/// System/target pressure signals used for RAM-space, disk, and throttling checks.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Pressure {
+    pub target_hard_faults_per_sec: f64,
+    pub target_read_bytes_per_sec: f64,
+    pub pages_input_per_sec: f64,
+    pub available_bytes: u64,
+    pub commit_bytes: u64,
+    pub commit_limit_bytes: u64,
+    /// "% Processor Performance" (100 = base clock; >100 turbo; <100 throttled).
+    pub cpu_perf_pct: f32,
+    /// Effective GHz of the presenter thread from PMC cycles / run time, if known.
+    pub presenter_ghz: Option<f32>,
+}
+
+/// The plain-language verdicts (docs/GAME_BOTTLENECK.md "Verdicts").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum GameVerdict {
+    #[default]
+    NotSure,
+    /// Hitting a frame cap / V-Sync with headroom.
+    Capped,
+    Gpu,
+    /// One CPU thread (the game's main/render thread) is the limit.
+    CpuMainThread,
+    /// Same, and a large part of that thread's time waits on RAM speed.
+    CpuWaitingRam,
+    /// Most logical CPUs busy.
+    CpuAllCores,
+    /// No single core is full, but the game's CPU work runs as a chain (main thread waits on
+    /// physics/helper threads, or main → render → GPU run one after another).
+    CpuChain,
+    /// Neither the GPU nor any CPU chain is near full: the game waits on itself
+    /// (engine timing/synchronisation or a non-standard limiter).
+    EngineLimited,
+    /// Paging: not enough RAM space.
+    RamSpace,
+    /// Graphics memory over budget.
+    Vram,
+    /// Smooth most of the time; spikes from loading/background.
+    Stutters,
+}
+
+/// One part of the per-frame chain, e.g. ("Game thread", 28.0).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChainPart {
+    pub label: String,
+    pub ms: f32,
+    /// Part runs in parallel with the previous one (drawn stacked under it) rather than after it.
+    pub parallel: bool,
+}
+
+/// "What would help" line.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Advice {
+    pub text: String,
+    /// Optional "up to" FPS range, only when defensible.
+    pub fps_range: Option<(f32, f32)>,
+}
+
+/// Live analysis of the target, produced by the `analysis` crate in the aggregator.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct GameAnalysis {
+    pub exe: String,
+    pub pid: u32,
+    pub frames: FrameStats,
+    pub gpu: GpuStats,
+    /// Top threads of the target by busy, presenter first (≤ 8).
+    pub threads: Vec<ThreadStat>,
+    pub pressure: Pressure,
+    /// "Game's main thread busy" 0..=1 (presenter or busiest thread).
+    pub main_thread_busy: f32,
+    /// Upper bound of the main thread's time waiting on RAM, 0..=1 (None without PMC).
+    pub main_thread_ram_share: Option<f32>,
+    /// Honest (low, high) range of the critical thread's time waiting on RAM, 0..=1.
+    pub ram_share_range: Option<(f32, f32)>,
+    /// Name of the thread treated as the game's main thread (e.g. "GameThread").
+    pub main_thread_name: Option<String>,
+    /// FPS the graphics card could reach if nothing else waited: fps / gpu util (None if util tiny).
+    pub gpu_fps_capacity: Option<f32>,
+    /// Per-frame time of the parts of the CPU/GPU chain, for the chain bar (ms per frame).
+    pub chain: Vec<ChainPart>,
+    /// Instantaneous verdict (after the 10 s majority / 3 s hold smoothing).
+    pub verdict: GameVerdict,
+    pub confidence: Option<Confidence>,
+    /// One plain sentence with the deciding numbers.
+    pub reason: String,
+    /// Secondary line, e.g. "RAM speed is a contributing factor (~20%)".
+    pub secondary: Option<String>,
+    /// Warning badges (throttling, HAGS lowers GPU accuracy, PMC unavailable, ...).
+    pub warnings: Vec<String>,
+    pub advice: Vec<Advice>,
+}
+
+/// Recording state + finished session summary.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum RecordingState {
+    #[default]
+    Idle,
+    Recording { exe: String, elapsed_secs: f64 },
+}
+
+/// Per-second timeline entry of a session.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TimelinePoint {
+    pub at_secs: f64,
+    pub verdict: GameVerdict,
+    pub fps: f32,
+    pub gpu_util: f32,
+    pub main_thread_busy: f32,
+}
+
+/// Finished session report (also saved to disk for before/after comparison).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SessionReport {
+    pub exe: String,
+    /// Unix seconds when recording started.
+    pub started_unix: u64,
+    pub duration_secs: f64,
+    pub fps_avg: f32,
+    pub low1_fps: f32,
+    /// Share of session time per verdict, sorted descending.
+    pub verdict_shares: Vec<(GameVerdict, f32)>,
+    pub main_verdict: GameVerdict,
+    pub confidence: Option<Confidence>,
+    pub summary: String,
+    pub secondary: Option<String>,
+    pub avg_gpu_util: f32,
+    pub avg_main_thread_busy: f32,
+    pub avg_main_thread_ram_share: Option<f32>,
+    /// Session-average (low, high) range of the critical thread's time waiting on RAM speed.
+    pub avg_ram_share_range: Option<(f32, f32)>,
+    pub timeline: Vec<TimelinePoint>,
+    /// Worst stutters (≤ 10).
+    pub worst_stutters: Vec<Stutter>,
+    /// Other apps that used the most CPU / RAM bandwidth / GPU during the session: (exe, what).
+    pub background: Vec<(String, String)>,
+    pub warnings: Vec<String>,
+    pub advice: Vec<Advice>,
+}
+
+/// Game-mode part of the snapshot.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct GameSnapshot {
+    pub target: TargetSel,
+    pub candidates: Vec<Candidate>,
+    pub analysis: Option<GameAnalysis>,
+    pub recording: RecordingState,
+    /// Most recent finished report (also persisted).
+    pub last_report: Option<SessionReport>,
+    /// Frame capture status: None = running fine, Some(msg) = unavailable and why.
+    pub frames_error: Option<String>,
 }

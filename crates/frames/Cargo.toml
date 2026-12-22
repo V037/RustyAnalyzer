@@ -1,0 +1,17 @@
+[package]
+name = "frames"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+model.workspace = true
+crossbeam-channel.workspace = true
+log.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_System_Time", "Win32_System_Diagnostics_Etw", "Win32_System_Performance", "Win32_System_Diagnostics_ToolHelp"] }
+
+[[bin]]
+name = "frames-probe"
+path = "src/bin/frames-probe.rs"

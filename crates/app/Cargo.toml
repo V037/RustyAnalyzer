@@ -8,7 +8,9 @@ license.workspace = true
 model.workspace = true
 collector = { workspace = true, optional = true }
 pmc = { workspace = true, optional = true }
+frames = { workspace = true, optional = true }
 latency = { workspace = true, optional = true }
+analysis.workspace = true
 log.workspace = true
 crossbeam-channel.workspace = true
 eframe = { version = "=0.38.0", default-features = false, features = ["wgpu", "default_fonts", "accesskit", "persistence"] }
@@ -17,6 +19,9 @@ egui_extras = "=0.38.0"
 egui_plot = "=0.39.0"
 env_logger = { version = "0.11", default-features = false, features = ["humantime"] }
 
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_System_Diagnostics_Debug"] }
+
 [[bin]]
 name = "rusty-analyzer"
 path = "src/main.rs"
@@ -24,4 +29,4 @@ path = "src/main.rs"
 [features]
 default = ["live"]
 # Real data sources. Off while the UI is developed against mock data.
-live = ["dep:collector", "dep:pmc", "dep:latency"]
+live = ["dep:collector", "dep:pmc", "dep:latency", "dep:frames"]

@@ -148,6 +148,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
 
 [[package]]
+name = "analysis"
+version = "0.1.0"
+dependencies = [
+ "latency",
+ "log",
+ "model",
+]
+
+[[package]]
 name = "android-activity"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -185,6 +194,7 @@ dependencies = [
 name = "app"
 version = "0.1.0"
 dependencies = [
+ "analysis",
  "collector",
  "crossbeam-channel",
  "eframe",
@@ -192,10 +202,12 @@ dependencies = [
  "egui_extras",
  "egui_plot",
  "env_logger",
+ "frames",
  "latency",
  "log",
  "model",
  "pmc",
+ "windows 0.101.0",
 ]
 
 [[package]]
@@ -1119,6 +1131,16 @@ name = "foreign-types-shared"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
+
+[[package]]
+name = "frames"
+version = "0.1.0"
+dependencies = [
+ "crossbeam-channel",
+ "log",
+ "model",
+ "windows 0.101.0",
+]
 
 [[package]]
 name = "futures-core"

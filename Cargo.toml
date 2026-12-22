@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/model", "crates/collector", "crates/pmc", "crates/app", "crates/latency"]
+members = ["crates/model", "crates/collector", "crates/pmc", "crates/app", "crates/latency", "crates/frames", "crates/analysis"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,6 +12,8 @@ model = { path = "crates/model" }
 collector = { path = "crates/collector" }
 pmc = { path = "crates/pmc" }
 latency = { path = "crates/latency" }
+frames = { path = "crates/frames" }
+analysis = { path = "crates/analysis" }
 crossbeam-channel = "0.5"
 log = "0.4"
 windows = "0.101"
