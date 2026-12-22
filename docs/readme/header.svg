@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1340" height="420" viewBox="0 0 1340 420" role="img" aria-label="RustyAnalyzer: finds what is limiting your game">
+<style>
+  .sans { font-family: 'Segoe UI', 'Inter', 'Helvetica Neue', Arial, sans-serif; }
+  .mono { font-family: 'Cascadia Code', 'Fira Code', Consolas, 'Courier New', monospace; }
+  @keyframes blink { 0%, 49% { opacity: 1 } 50%, 100% { opacity: 0 } }
+  @keyframes pulse { 0%, 100% { opacity: .25 } 50% { opacity: 1 } }
+  .trace { fill: none; stroke: #1b5a63; stroke-width: 2; }
+  .spark { fill: none; stroke: #36C5D6; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 26 1400;
+           animation: run linear infinite; filter: drop-shadow(0 0 4px #36C5D6); }
+  @keyframes run { from { stroke-dashoffset: 1426 } to { stroke-dashoffset: 0 } }
+  .s0 { animation: s0 16s linear infinite; }
+  @keyframes s0 { 0%, 23.0% { opacity: 1 } 25.0%, 97.9% { opacity: 0 } 100% { opacity: 1 } }
+  .s1 { animation: s1 16s linear infinite; }
+  @keyframes s1 { 0%, 24.5% { opacity: 0 } 26.5%, 48.0% { opacity: 1 } 50.0%, 100% { opacity: 0 } }
+  .s2 { animation: s2 16s linear infinite; }
+  @keyframes s2 { 0%, 49.5% { opacity: 0 } 51.5%, 73.0% { opacity: 1 } 75.0%, 100% { opacity: 0 } }
+  .s3 { animation: s3 16s linear infinite; }
+  @keyframes s3 { 0%, 74.5% { opacity: 0 } 76.5%, 98.0% { opacity: 1 } 100.0%, 100% { opacity: 0 } }
+  .gpu { transform-box: fill-box; transform-origin: 0 50%; transform: scaleX(0.97); animation: gpu 16s ease-in-out infinite; }
+  @keyframes gpu { 2.0%, 24.0% { transform: scaleX(0.97) } 27.0%, 49.0% { transform: scaleX(0.61) } 52.0%, 74.0% { transform: scaleX(0.55) } 77.0%, 99.0% { transform: scaleX(0.42) } }
+  .cpu { transform-box: fill-box; transform-origin: 0 50%; transform: scaleX(0.55); animation: cpu 16s ease-in-out infinite; }
+  @keyframes cpu { 2.0%, 24.0% { transform: scaleX(0.55) } 27.0%, 49.0% { transform: scaleX(0.93) } 52.0%, 74.0% { transform: scaleX(0.95) } 77.0%, 99.0% { transform: scaleX(0.38) } }
+  .cursor { animation: blink 1s step-end infinite; }
+  .led { animation: pulse 1.4s ease-in-out infinite; }
+  .wave { animation: scroll 9s linear infinite; }
+  @keyframes scroll { to { transform: translateX(-670px) } }
+  .rise { animation: rise .9s ease-out both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+<defs><pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#36C5D6" opacity=".08"/></pattern></defs>
+<rect width="1340" height="420" fill="#0B0E13"/>
+<rect width="1340" height="420" fill="url(#dots)"/>
+<path class="trace" d="M0 74 H300 L330 104 H690 L712 126 H748"/>
+<path class="spark" d="M0 74 H300 L330 104 H690 L712 126 H748" style="animation-duration:5s;animation-delay:-0.0s"/>
+<path class="trace" d="M0 330 H210 L240 300 H640 L664 276 H748"/>
+<path class="spark" d="M0 330 H210 L240 300 H640 L664 276 H748" style="animation-duration:6s;animation-delay:-0.7s"/>
+<path class="trace" d="M1340 100 H1310 L1296 114 H1276"/>
+<path class="spark" d="M1340 100 H1310 L1296 114 H1276" style="animation-duration:3.5s;animation-delay:-1.4s"/>
+<path class="trace" d="M1340 290 H1310 L1296 276 H1276"/>
+<path class="spark" d="M1340 290 H1310 L1296 276 H1276" style="animation-duration:4s;animation-delay:-2.1s"/>
+<path class="trace" d="M860 0 V66"/>
+<path class="spark" d="M860 0 V66" style="animation-duration:3s;animation-delay:-2.8s"/>
+<path class="trace" d="M1164 0 V66"/>
+<path class="spark" d="M1164 0 V66" style="animation-duration:3.4s;animation-delay:-3.5s"/>
+<path class="trace" d="M1012 366 V328"/>
+<path class="spark" d="M1012 366 V328" style="animation-duration:3.2s;animation-delay:-4.2s"/>
+<g class="rise"><text x="64" y="150" class="mono" font-size="20" font-weight="400" fill="#36C5D6" text-anchor="start" >&gt; what is limiting my game?<tspan class="cursor">_</tspan></text></g>
+<g class="rise" style="animation-delay:.2s"><text x="60" y="228" class="sans" font-size="80" font-weight="700" fill="#E6EDF3" text-anchor="start" letter-spacing="-1">RustyAnalyzer</text></g>
+<g class="rise" style="animation-delay:.4s"><text x="64" y="268" class="mono" font-size="18" font-weight="400" fill="#8B949E" text-anchor="start" letter-spacing="3">GPU · CPU · RAM · VRAM · STUTTERS</text></g>
+<rect x="774" y="54" width="10" height="12" fill="#1b5a63"/>
+<rect x="774" y="328" width="10" height="12" fill="#1b5a63"/>
+<rect x="805" y="54" width="10" height="12" fill="#1b5a63"/>
+<rect x="805" y="328" width="10" height="12" fill="#1b5a63"/>
+<rect x="836" y="54" width="10" height="12" fill="#1b5a63"/>
+<rect x="836" y="328" width="10" height="12" fill="#1b5a63"/>
+<rect x="867" y="54" width="10" height="12" fill="#1b5a63"/>
+<rect x="867" y="328" width="10" height="12" fill="#1b5a63"/>
+<rect x="898" y="54" width="10" height="12" fill="#1b5a63"/>
+<rect x="898" y="328" width="10" height="12" fill="#1b5a63"/>
+<rect x="929" y="54" width="10" height="12" fill="#1b5a63"/>
+<rect x="929" y="328" width="10" height="12" fill="#1b5a63"/>
+<rect x="960" y="54" width="10" height="12" fill="#1b5a63"/>
+<rect x="960" y="328" width="10" height="12" fill="#1b5a63"/>
+<rect x="991" y="54" width="10" height="12" fill="#1b5a63"/>
+<rect x="991" y="328" width="10" height="12" fill="#1b5a63"/>
+<rect x="1022" y="54" width="10" height="12" fill="#1b5a63"/>
+<rect x="1022" y="328" width="10" height="12" fill="#1b5a63"/>
+<rect x="1053" y="54" width="10" height="12" fill="#1b5a63"/>
+<rect x="1053" y="328" width="10" height="12" fill="#1b5a63"/>
+<rect x="1084" y="54" width="10" height="12" fill="#1b5a63"/>
+<rect x="1084" y="328" width="10" height="12" fill="#1b5a63"/>
+<rect x="1115" y="54" width="10" height="12" fill="#1b5a63"/>
+<rect x="1115" y="328" width="10" height="12" fill="#1b5a63"/>
+<rect x="1146" y="54" width="10" height="12" fill="#1b5a63"/>
+<rect x="1146" y="328" width="10" height="12" fill="#1b5a63"/>
+<rect x="1177" y="54" width="10" height="12" fill="#1b5a63"/>
+<rect x="1177" y="328" width="10" height="12" fill="#1b5a63"/>
+<rect x="1208" y="54" width="10" height="12" fill="#1b5a63"/>
+<rect x="1208" y="328" width="10" height="12" fill="#1b5a63"/>
+<rect x="1239" y="54" width="10" height="12" fill="#1b5a63"/>
+<rect x="1239" y="328" width="10" height="12" fill="#1b5a63"/>
+<rect x="748" y="66" width="528" height="262" rx="12" fill="#131820" stroke="#1b5a63" stroke-width="2"/>
+<circle class="led" cx="778" cy="97" r="6" fill="#F85149"/>
+<text x="794" y="103" class="mono" font-size="16" font-weight="700" fill="#F85149" text-anchor="start" >REC</text>
+<g class="s0" opacity="1"><rect x="766" y="122" width="492" height="76" rx="8" fill="#A371F7" fill-opacity=".1" stroke="#A371F7" stroke-opacity=".7"/><text x="782" y="156" class="sans" font-size="25" font-weight="600" fill="#A371F7" text-anchor="start" >Your graphics card is the limit</text><text x="782" y="183" class="sans" font-size="16" font-weight="400" fill="#C9D1D9" text-anchor="start" >graphics card 97% busy, CPU has room</text><text x="1252" y="104" class="mono" font-size="24" font-weight="700" fill="#E6EDF3" text-anchor="end" >47 fps</text><text x="1252" y="240" class="mono" font-size="16" font-weight="400" fill="#E6EDF3" text-anchor="end" >97%</text><text x="1252" y="286" class="mono" font-size="16" font-weight="400" fill="#E6EDF3" text-anchor="end" >55%</text></g>
+<g class="s1" opacity="0"><rect x="766" y="122" width="492" height="76" rx="8" fill="#FF7A2F" fill-opacity=".1" stroke="#FF7A2F" stroke-opacity=".7"/><text x="782" y="156" class="sans" font-size="25" font-weight="600" fill="#FF7A2F" text-anchor="start" >The main CPU thread is the limit</text><text x="782" y="183" class="sans" font-size="16" font-weight="400" fill="#C9D1D9" text-anchor="start" >a faster graphics card would not help</text><text x="1252" y="104" class="mono" font-size="24" font-weight="700" fill="#E6EDF3" text-anchor="end" >52 fps</text><text x="1252" y="240" class="mono" font-size="16" font-weight="400" fill="#E6EDF3" text-anchor="end" >61%</text><text x="1252" y="286" class="mono" font-size="16" font-weight="400" fill="#E6EDF3" text-anchor="end" >93%</text></g>
+<g class="s2" opacity="0"><rect x="766" y="122" width="492" height="76" rx="8" fill="#36C5D6" fill-opacity=".1" stroke="#36C5D6" stroke-opacity=".7"/><text x="782" y="156" class="sans" font-size="25" font-weight="600" fill="#36C5D6" text-anchor="start" >The CPU is waiting on RAM speed</text><text x="782" y="183" class="sans" font-size="16" font-weight="400" fill="#C9D1D9" text-anchor="start" >1 of 4 memory channels in use</text><text x="1252" y="104" class="mono" font-size="24" font-weight="700" fill="#E6EDF3" text-anchor="end" >44 fps</text><text x="1252" y="240" class="mono" font-size="16" font-weight="400" fill="#E6EDF3" text-anchor="end" >55%</text><text x="1252" y="286" class="mono" font-size="16" font-weight="400" fill="#E6EDF3" text-anchor="end" >95%</text></g>
+<g class="s3" opacity="0"><rect x="766" y="122" width="492" height="76" rx="8" fill="#3FB950" fill-opacity=".1" stroke="#3FB950" stroke-opacity=".7"/><text x="782" y="156" class="sans" font-size="25" font-weight="600" fill="#3FB950" text-anchor="start" >Running at its frame limit</text><text x="782" y="183" class="sans" font-size="16" font-weight="400" fill="#C9D1D9" text-anchor="start" >58% to spare: raise the cap or quality</text><text x="1252" y="104" class="mono" font-size="24" font-weight="700" fill="#E6EDF3" text-anchor="end" >60 fps</text><text x="1252" y="240" class="mono" font-size="16" font-weight="400" fill="#E6EDF3" text-anchor="end" >42%</text><text x="1252" y="286" class="mono" font-size="16" font-weight="400" fill="#E6EDF3" text-anchor="end" >38%</text></g>
+<text x="772" y="240" class="sans" font-size="16" font-weight="400" fill="#8B949E" text-anchor="start" >Graphics card</text>
+<rect x="902" y="224" width="298" height="20" rx="4" fill="#0B0E13" stroke="#232B36"/>
+<rect class="gpu" x="902" y="224" width="298" height="20" rx="4" fill="#A371F7"/>
+<text x="772" y="286" class="sans" font-size="16" font-weight="400" fill="#8B949E" text-anchor="start" >Main thread</text>
+<rect x="902" y="270" width="298" height="20" rx="4" fill="#0B0E13" stroke="#232B36"/>
+<rect class="cpu" x="902" y="270" width="298" height="20" rx="4" fill="#FF7A2F"/>
+<g class="wave"><polyline points="0,390.9 6,391.9 12,394.1 18,393.6 24,393.0 30,393.3 36,394.0 42,392.0 48,390.7 54,387.9 60,389.3 66,389.1 72,390.1 78,391.3 84,393.0 90,396.6 96,396.2 102,395.4 108,394.1 114,390.2 120,389.3 126,389.7 132,390.0 138,391.0 144,392.3 150,390.6 156,394.1 162,395.4 168,395.0 174,393.3 180,359.4 186,390.4 192,392.3 198,390.9 204,389.2 210,388.5 216,391.9 222,392.0 228,394.7 234,395.7 240,395.0 246,394.5 252,394.4 258,392.4 264,389.8 270,389.1 276,390.4 282,387.3 288,388.0 294,391.6 300,391.7 306,394.1 312,394.7 318,394.3 324,396.4 330,392.0 336,391.4 342,389.1 348,389.9 354,388.1 360,388.8 366,391.5 372,391.2 378,393.6 384,396.1 390,393.4 396,393.0 402,392.7 408,393.4 414,391.3 420,388.6 426,388.4 432,387.9 438,389.8 444,389.5 450,393.6 456,395.7 462,396.7 468,349.9 474,396.1 480,391.0 486,390.6 492,392.0 498,390.3 504,388.7 510,391.4 516,391.2 522,393.5 528,392.8 534,393.4 540,394.8 546,393.1 552,393.1 558,393.9 564,389.9 570,387.5 576,387.2 582,387.9 588,391.3 594,391.1 600,392.3 606,392.7 612,396.9 618,394.5 624,392.9 630,390.9 636,389.4 642,388.6 648,389.8 654,387.7 660,387.9 666,391.0 670,390.9 676,391.9 682,394.1 688,393.6 694,393.0 700,393.3 706,394.0 712,392.0 718,390.7 724,387.9 730,389.3 736,389.1 742,390.1 748,391.3 754,393.0 760,396.6 766,396.2 772,395.4 778,394.1 784,390.2 790,389.3 796,389.7 802,390.0 808,391.0 814,392.3 820,390.6 826,394.1 832,395.4 838,395.0 844,393.3 850,359.4 856,390.4 862,392.3 868,390.9 874,389.2 880,388.5 886,391.9 892,392.0 898,394.7 904,395.7 910,395.0 916,394.5 922,394.4 928,392.4 934,389.8 940,389.1 946,390.4 952,387.3 958,388.0 964,391.6 970,391.7 976,394.1 982,394.7 988,394.3 994,396.4 1000,392.0 1006,391.4 1012,389.1 1018,389.9 1024,388.1 1030,388.8 1036,391.5 1042,391.2 1048,393.6 1054,396.1 1060,393.4 1066,393.0 1072,392.7 1078,393.4 1084,391.3 1090,388.6 1096,388.4 1102,387.9 1108,389.8 1114,389.5 1120,393.6 1126,395.7 1132,396.7 1138,349.9 1144,396.1 1150,391.0 1156,390.6 1162,392.0 1168,390.3 1174,388.7 1180,391.4 1186,391.2 1192,393.5 1198,392.8 1204,393.4 1210,394.8 1216,393.1 1222,393.1 1228,393.9 1234,389.9 1240,387.5 1246,387.2 1252,387.9 1258,391.3 1264,391.1 1270,392.3 1276,392.7 1282,396.9 1288,394.5 1294,392.9 1300,390.9 1306,389.4 1312,388.6 1318,389.8 1324,387.7 1330,387.9 1336,391.0 1340,390.9 1346,391.9 1352,394.1 1358,393.6 1364,393.0 1370,393.3 1376,394.0 1382,392.0 1388,390.7 1394,387.9 1400,389.3 1406,389.1 1412,390.1 1418,391.3 1424,393.0 1430,396.6 1436,396.2 1442,395.4 1448,394.1 1454,390.2 1460,389.3 1466,389.7 1472,390.0 1478,391.0 1484,392.3 1490,390.6 1496,394.1 1502,395.4 1508,395.0 1514,393.3 1520,359.4 1526,390.4 1532,392.3 1538,390.9 1544,389.2 1550,388.5 1556,391.9 1562,392.0 1568,394.7 1574,395.7 1580,395.0 1586,394.5 1592,394.4 1598,392.4 1604,389.8 1610,389.1 1616,390.4 1622,387.3 1628,388.0 1634,391.6 1640,391.7 1646,394.1 1652,394.7 1658,394.3 1664,396.4 1670,392.0 1676,391.4 1682,389.1 1688,389.9 1694,388.1 1700,388.8 1706,391.5 1712,391.2 1718,393.6 1724,396.1 1730,393.4 1736,393.0 1742,392.7 1748,393.4 1754,391.3 1760,388.6 1766,388.4 1772,387.9 1778,389.8 1784,389.5 1790,393.6 1796,395.7 1802,396.7 1808,349.9 1814,396.1 1820,391.0 1826,390.6 1832,392.0 1838,390.3 1844,388.7 1850,391.4 1856,391.2 1862,393.5 1868,392.8 1874,393.4 1880,394.8 1886,393.1 1892,393.1 1898,393.9 1904,389.9 1910,387.5 1916,387.2 1922,387.9 1928,391.3 1934,391.1 1940,392.3 1946,392.7 1952,396.9 1958,394.5 1964,392.9 1970,390.9 1976,389.4 1982,388.6 1988,389.8 1994,387.7 2000,387.9 2006,391.0" fill="none" stroke="#36C5D6" stroke-width="2" stroke-linejoin="round" opacity=".9"/><circle cx="180" cy="359.4" r="4" fill="#F85149"/><circle cx="468" cy="349.9" r="4" fill="#F85149"/><circle cx="850" cy="359.4" r="4" fill="#F85149"/><circle cx="1138" cy="349.9" r="4" fill="#F85149"/><circle cx="1520" cy="359.4" r="4" fill="#F85149"/><circle cx="1808" cy="349.9" r="4" fill="#F85149"/></g>
+<rect x=".5" y=".5" width="1339" height="419" fill="none" stroke="#232B36"/>
+</svg>

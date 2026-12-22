@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1340" height="380" viewBox="0 0 1340 380" role="img" aria-label="Frame time graph with three stutters above the 2.5x line">
+<style>
+  .sans { font-family: 'Segoe UI', 'Inter', 'Helvetica Neue', Arial, sans-serif; }
+  .mono { font-family: 'Cascadia Code', 'Fira Code', Consolas, 'Courier New', monospace; }
+  @keyframes blink { 0%, 49% { opacity: 1 } 50%, 100% { opacity: 0 } }
+  @keyframes pulse { 0%, 100% { opacity: .25 } 50% { opacity: 1 } }
+  .trace { fill: none; stroke: #1b5a63; stroke-width: 2; }
+  .spark { fill: none; stroke: #36C5D6; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 26 1400;
+           animation: run linear infinite; filter: drop-shadow(0 0 4px #36C5D6); }
+  @keyframes run { from { stroke-dashoffset: 1426 } to { stroke-dashoffset: 0 } }
+  .draw { stroke-dasharray: 1; stroke-dashoffset: 0; animation: draw 9s linear infinite; }
+  @keyframes draw { 0% { stroke-dashoffset: 1 } 70%, 100% { stroke-dashoffset: 0 } }
+  .m0 { animation: m0 9s linear infinite; } @keyframes m0 { 0%, 14.0% { opacity: 0 } 16.0%, 100% { opacity: 1 } }
+  .m1 { animation: m1 9s linear infinite; } @keyframes m1 { 0%, 36.8% { opacity: 0 } 38.8%, 100% { opacity: 1 } }
+  .m2 { animation: m2 9s linear infinite; } @keyframes m2 { 0%, 57.2% { opacity: 0 } 59.2%, 100% { opacity: 1 } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+<defs><pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#36C5D6" opacity=".08"/></pattern></defs>
+<rect width="1340" height="380" fill="#0B0E13"/>
+<rect width="1340" height="380" fill="url(#dots)"/>
+<text x="32" y="40" class="mono" font-size="17" font-weight="400" fill="#8B949E" text-anchor="start" ><tspan fill="#36C5D6">//</tspan> anatomy of a stutter</text>
+<text x="1308" y="40" class="mono" font-size="13" font-weight="400" fill="#8B949E" text-anchor="end" >illustration: 60 fps game, time per frame</text>
+<line x1="0" y1="64" x2="1340" y2="64" stroke="#232B36"/>
+<line x1="90" y1="268.2" x2="1300" y2="268.2" stroke="#232B36" stroke-dasharray="" opacity=".8"/>
+<text x="78" y="273.23" class="mono" font-size="14" font-weight="400" fill="#8B949E" text-anchor="end" >16.7 ms</text>
+<line x1="90" y1="190.6" x2="1300" y2="190.6" stroke="#F85149" stroke-dasharray="6 6" opacity=".8"/>
+<text x="78" y="195.575" class="mono" font-size="14" font-weight="400" fill="#F85149" text-anchor="end" >2.5x</text>
+<line x1="90" y1="320" x2="1300" y2="320" stroke="#232B36"/>
+<polyline class="draw" pathLength="1" points="90.0,268.7 95.1,267.6 100.1,264.0 105.2,268.6 110.3,268.2 115.3,267.4 120.4,271.4 125.4,268.1 130.5,266.9 135.6,265.3 140.6,272.3 145.7,270.2 150.8,272.3 155.8,265.2 160.9,266.3 165.9,272.8 171.0,263.4 176.1,263.6 181.1,266.7 186.2,267.1 191.3,271.6 196.3,273.0 201.4,267.9 206.4,272.6 211.5,271.3 216.6,270.8 221.6,272.9 226.7,268.6 231.8,268.8 236.8,264.8 241.9,268.0 246.9,266.8 252.0,268.2 257.1,266.6 262.1,268.7 267.2,270.4 272.3,263.3 277.3,263.3 282.4,264.9 287.4,266.2 292.5,270.1 297.6,270.9 302.6,270.3 307.7,272.5 312.8,265.6 317.8,269.2 322.9,264.8 327.9,269.4 333.0,140.2 338.1,245.6 343.1,273.2 348.2,271.1 353.3,264.2 358.3,268.5 363.4,263.5 368.5,269.2 373.5,272.5 378.6,266.9 383.6,265.5 388.7,270.5 393.8,272.3 398.8,269.9 403.9,263.6 409.0,265.7 414.0,272.0 419.1,270.7 424.1,272.2 429.2,272.6 434.3,265.3 439.3,271.4 444.4,267.6 449.5,268.8 454.5,271.3 459.6,265.9 464.6,271.9 469.7,266.8 474.8,272.0 479.8,269.0 484.9,271.1 490.0,270.5 495.0,263.6 500.1,265.2 505.1,270.2 510.2,264.4 515.3,271.1 520.3,269.3 525.4,264.7 530.5,266.8 535.5,272.2 540.6,263.4 545.6,271.1 550.7,270.6 555.8,265.5 560.8,269.9 565.9,270.3 571.0,272.5 576.0,272.3 581.1,267.4 586.2,270.8 591.2,267.2 596.3,269.5 601.3,268.7 606.4,263.7 611.5,268.4 616.5,267.5 621.6,264.6 626.7,271.4 631.7,271.7 636.8,264.2 641.8,265.1 646.9,270.7 652.0,271.3 657.0,265.9 662.1,263.9 667.2,271.2 672.2,263.8 677.3,264.4 682.3,267.2 687.4,269.0 692.5,272.2 697.5,272.8 702.6,263.6 707.7,270.8 712.7,266.2 717.8,270.6 722.8,265.0 727.9,90.6 733.0,245.6 738.0,271.4 743.1,266.0 748.2,272.5 753.2,270.9 758.3,267.6 763.3,264.7 768.4,267.1 773.5,270.4 778.5,264.1 783.6,271.2 788.7,273.0 793.7,270.5 798.8,268.8 803.8,272.6 808.9,271.4 814.0,269.5 819.0,267.5 824.1,271.9 829.2,269.6 834.2,264.4 839.3,263.5 844.4,266.7 849.4,266.3 854.5,267.4 859.5,271.8 864.6,272.8 869.7,273.0 874.7,264.2 879.8,266.2 884.9,263.6 889.9,273.0 895.0,266.9 900.0,268.4 905.1,265.9 910.2,270.0 915.2,263.3 920.3,272.4 925.4,267.8 930.4,265.9 935.5,264.3 940.5,265.9 945.6,266.2 950.7,265.3 955.7,264.1 960.8,269.7 965.9,266.4 970.9,264.3 976.0,264.5 981.0,269.1 986.1,265.3 991.2,264.6 996.2,267.5 1001.3,267.0 1006.4,269.4 1011.4,267.4 1016.5,267.2 1021.5,272.4 1026.6,266.8 1031.7,263.3 1036.7,264.5 1041.8,266.0 1046.9,269.3 1051.9,265.9 1057.0,267.4 1062.1,268.8 1067.1,264.9 1072.2,272.4 1077.2,265.7 1082.3,168.1 1087.4,245.6 1092.4,268.4 1097.5,270.9 1102.6,266.3 1107.6,268.3 1112.7,267.1 1117.7,264.1 1122.8,270.7 1127.9,273.1 1132.9,270.2 1138.0,266.5 1143.1,271.2 1148.1,271.5 1153.2,264.2 1158.2,266.6 1163.3,268.8 1168.4,264.3 1173.4,269.9 1178.5,266.6 1183.6,271.2 1188.6,268.9 1193.7,265.2 1198.7,264.1 1203.8,264.5 1208.9,269.4 1213.9,267.4 1219.0,270.1 1224.1,271.8 1229.1,268.3 1234.2,264.9 1239.2,264.8 1244.3,266.1 1249.4,263.8 1254.4,270.4 1259.5,271.5 1264.6,268.7 1269.6,270.5 1274.7,271.1 1279.7,269.1 1284.8,267.0 1289.9,268.3 1294.9,270.1 1300.0,264.9" fill="none" stroke="#36C5D6" stroke-width="2" stroke-linejoin="round"/>
+<g class="m0"><circle cx="333.0" cy="140.2" r="6" fill="#F85149"/><text x="349.01255230125525" y="146.2" class="sans" font-size="17" font-weight="400" fill="#E6EDF3" text-anchor="start" >58 ms <tspan fill="#8B949E">disk read</tspan></text></g>
+<g class="m1"><circle cx="727.9" cy="90.6" r="6" fill="#F85149"/><text x="743.907949790795" y="96.6" class="sans" font-size="17" font-weight="400" fill="#E6EDF3" text-anchor="start" >74 ms <tspan fill="#8B949E">another app used the CPU</tspan></text></g>
+<g class="m2"><circle cx="1082.3" cy="168.1" r="6" fill="#F85149"/><text x="1098.3012552301257" y="174.1" class="sans" font-size="17" font-weight="400" fill="#E6EDF3" text-anchor="start" >49 ms <tspan fill="#8B949E">memory paging</tspan></text></g>
+<text x="90" y="354" class="sans" font-size="16" font-weight="400" fill="#8B949E" text-anchor="start" >A frame that takes more than 2.5 times as long as usual counts as a stutter. The report lists the worst ten with their likely cause.</text>
+<rect x=".5" y=".5" width="1339" height="379" fill="none" stroke="#232B36"/>
+</svg>

@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1340" height="328" viewBox="0 0 1340 328" role="img" aria-label="How the verdict is picked: RAM space, Graphics memory, Graphics card, Frame limit, RAM speed, Main CPU thread, All CPU cores, CPU chain, Engine, Stutters">
+<style>
+  .sans { font-family: 'Segoe UI', 'Inter', 'Helvetica Neue', Arial, sans-serif; }
+  .mono { font-family: 'Cascadia Code', 'Fira Code', Consolas, 'Courier New', monospace; }
+  @keyframes blink { 0%, 49% { opacity: 1 } 50%, 100% { opacity: 0 } }
+  @keyframes pulse { 0%, 100% { opacity: .25 } 50% { opacity: 1 } }
+  .trace { fill: none; stroke: #1b5a63; stroke-width: 2; }
+  .spark { fill: none; stroke: #36C5D6; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 26 1400;
+           animation: run linear infinite; filter: drop-shadow(0 0 4px #36C5D6); }
+  @keyframes run { from { stroke-dashoffset: 1426 } to { stroke-dashoffset: 0 } }
+  .hit { animation: hit 10s linear infinite; }
+  @keyframes hit { 0% { opacity: 0 } 2%, 8% { opacity: 1 } 14%, 100% { opacity: 0 } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+<defs><pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#36C5D6" opacity=".08"/></pattern></defs>
+<rect width="1340" height="328" fill="#0B0E13"/>
+<rect width="1340" height="328" fill="url(#dots)"/>
+<text x="32" y="40" class="mono" font-size="17" font-weight="400" fill="#8B949E" text-anchor="start" ><tspan fill="#36C5D6">//</tspan> how the verdict is picked</text>
+<text x="1308" y="40" class="mono" font-size="13" font-weight="400" fill="#8B949E" text-anchor="end" >checked every second, first match wins</text>
+<line x1="0" y1="64" x2="1340" y2="64" stroke="#232B36"/>
+<rect x="0.0" y="64" width="268.0" height="132" fill="none" stroke="#232B36"/>
+<g class="hit" opacity="0" style="animation-delay:0.0s"><rect x="1.0" y="65" width="266.0" height="130" fill="#F0A500" fill-opacity=".14"/><rect x="0.0" y="64" width="4" height="132" fill="#F0A500"/></g>
+<text x="24.0" y="98" class="mono" font-size="14" font-weight="400" fill="#8B949E" text-anchor="start" >01</text>
+<text x="24.0" y="130" class="sans" font-size="22" font-weight="600" fill="#F0A500" text-anchor="start" >RAM space</text>
+<text x="24.0" y="156" class="sans" font-size="15" font-weight="400" fill="#C9D1D9" text-anchor="start" >over 200 disk page-ins/s</text>
+<text x="24.0" y="177" class="sans" font-size="15" font-weight="400" fill="#8B949E" text-anchor="start" >by the game, sustained</text>
+<rect x="268.0" y="64" width="268.0" height="132" fill="none" stroke="#232B36"/>
+<g class="hit" opacity="0" style="animation-delay:1.0s"><rect x="269.0" y="65" width="266.0" height="130" fill="#F0A500" fill-opacity=".14"/><rect x="268.0" y="64" width="4" height="132" fill="#F0A500"/></g>
+<text x="292.0" y="98" class="mono" font-size="14" font-weight="400" fill="#8B949E" text-anchor="start" >02</text>
+<text x="292.0" y="130" class="sans" font-size="22" font-weight="600" fill="#F0A500" text-anchor="start" >Graphics memory</text>
+<text x="292.0" y="156" class="sans" font-size="15" font-weight="400" fill="#C9D1D9" text-anchor="start" >VRAM at least 90% full</text>
+<text x="292.0" y="177" class="sans" font-size="15" font-weight="400" fill="#8B949E" text-anchor="start" >and spilling into RAM</text>
+<rect x="536.0" y="64" width="268.0" height="132" fill="none" stroke="#232B36"/>
+<g class="hit" opacity="0" style="animation-delay:2.0s"><rect x="537.0" y="65" width="266.0" height="130" fill="#A371F7" fill-opacity=".14"/><rect x="536.0" y="64" width="4" height="132" fill="#A371F7"/></g>
+<text x="560.0" y="98" class="mono" font-size="14" font-weight="400" fill="#8B949E" text-anchor="start" >03</text>
+<text x="560.0" y="130" class="sans" font-size="22" font-weight="600" fill="#A371F7" text-anchor="start" >Graphics card</text>
+<text x="560.0" y="156" class="sans" font-size="15" font-weight="400" fill="#C9D1D9" text-anchor="start" >GPU at least 90% busy</text>
+<text x="560.0" y="177" class="sans" font-size="15" font-weight="400" fill="#8B949E" text-anchor="start" >beats every CPU rule</text>
+<rect x="804.0" y="64" width="268.0" height="132" fill="none" stroke="#232B36"/>
+<g class="hit" opacity="0" style="animation-delay:3.0s"><rect x="805.0" y="65" width="266.0" height="130" fill="#3FB950" fill-opacity=".14"/><rect x="804.0" y="64" width="4" height="132" fill="#3FB950"/></g>
+<text x="828.0" y="98" class="mono" font-size="14" font-weight="400" fill="#8B949E" text-anchor="start" >04</text>
+<text x="828.0" y="130" class="sans" font-size="22" font-weight="600" fill="#3FB950" text-anchor="start" >Frame limit</text>
+<text x="828.0" y="156" class="sans" font-size="15" font-weight="400" fill="#C9D1D9" text-anchor="start" >frames sit on a known cap</text>
+<text x="828.0" y="177" class="sans" font-size="15" font-weight="400" fill="#8B949E" text-anchor="start" >GPU and CPU under 85%</text>
+<rect x="1072.0" y="64" width="268.0" height="132" fill="none" stroke="#232B36"/>
+<g class="hit" opacity="0" style="animation-delay:4.0s"><rect x="1073.0" y="65" width="266.0" height="130" fill="#36C5D6" fill-opacity=".14"/><rect x="1072.0" y="64" width="4" height="132" fill="#36C5D6"/></g>
+<text x="1096.0" y="98" class="mono" font-size="14" font-weight="400" fill="#8B949E" text-anchor="start" >05</text>
+<text x="1096.0" y="130" class="sans" font-size="22" font-weight="600" fill="#36C5D6" text-anchor="start" >RAM speed</text>
+<text x="1096.0" y="156" class="sans" font-size="15" font-weight="400" fill="#C9D1D9" text-anchor="start" >CPU thread at least 85% busy</text>
+<text x="1096.0" y="177" class="sans" font-size="15" font-weight="400" fill="#8B949E" text-anchor="start" >30%+ of it waiting on RAM</text>
+<rect x="0.0" y="196" width="268.0" height="132" fill="none" stroke="#232B36"/>
+<g class="hit" opacity="0" style="animation-delay:5.0s"><rect x="1.0" y="197" width="266.0" height="130" fill="#FF7A2F" fill-opacity=".14"/><rect x="0.0" y="196" width="4" height="132" fill="#FF7A2F"/></g>
+<text x="24.0" y="230" class="mono" font-size="14" font-weight="400" fill="#8B949E" text-anchor="start" >06</text>
+<text x="24.0" y="262" class="sans" font-size="22" font-weight="600" fill="#FF7A2F" text-anchor="start" >Main CPU thread</text>
+<text x="24.0" y="288" class="sans" font-size="15" font-weight="400" fill="#C9D1D9" text-anchor="start" >CPU thread at least 85% busy</text>
+<text x="24.0" y="309" class="sans" font-size="15" font-weight="400" fill="#8B949E" text-anchor="start" >GPU under 80%</text>
+<rect x="268.0" y="196" width="268.0" height="132" fill="none" stroke="#232B36"/>
+<g class="hit" opacity="0" style="animation-delay:6.0s"><rect x="269.0" y="197" width="266.0" height="130" fill="#FF7A2F" fill-opacity=".14"/><rect x="268.0" y="196" width="4" height="132" fill="#FF7A2F"/></g>
+<text x="292.0" y="230" class="mono" font-size="14" font-weight="400" fill="#8B949E" text-anchor="start" >07</text>
+<text x="292.0" y="262" class="sans" font-size="22" font-weight="600" fill="#FF7A2F" text-anchor="start" >All CPU cores</text>
+<text x="292.0" y="288" class="sans" font-size="15" font-weight="400" fill="#C9D1D9" text-anchor="start" >whole CPU at least 90% busy</text>
+<text x="292.0" y="309" class="sans" font-size="15" font-weight="400" fill="#8B949E" text-anchor="start" >background apps count too</text>
+<rect x="536.0" y="196" width="268.0" height="132" fill="none" stroke="#232B36"/>
+<g class="hit" opacity="0" style="animation-delay:7.0s"><rect x="537.0" y="197" width="266.0" height="130" fill="#FF7A2F" fill-opacity=".14"/><rect x="536.0" y="196" width="4" height="132" fill="#FF7A2F"/></g>
+<text x="560.0" y="230" class="mono" font-size="14" font-weight="400" fill="#8B949E" text-anchor="start" >08</text>
+<text x="560.0" y="262" class="sans" font-size="22" font-weight="600" fill="#FF7A2F" text-anchor="start" >CPU chain</text>
+<text x="560.0" y="288" class="sans" font-size="15" font-weight="400" fill="#C9D1D9" text-anchor="start" >threads wait on each other</text>
+<text x="560.0" y="309" class="sans" font-size="15" font-weight="400" fill="#8B949E" text-anchor="start" >GPU under 70%</text>
+<rect x="804.0" y="196" width="268.0" height="132" fill="none" stroke="#232B36"/>
+<g class="hit" opacity="0" style="animation-delay:8.0s"><rect x="805.0" y="197" width="266.0" height="130" fill="#8B949E" fill-opacity=".14"/><rect x="804.0" y="196" width="4" height="132" fill="#8B949E"/></g>
+<text x="828.0" y="230" class="mono" font-size="14" font-weight="400" fill="#8B949E" text-anchor="start" >09</text>
+<text x="828.0" y="262" class="sans" font-size="22" font-weight="600" fill="#8B949E" text-anchor="start" >Engine</text>
+<text x="828.0" y="288" class="sans" font-size="15" font-weight="400" fill="#C9D1D9" text-anchor="start" >GPU and CPU both idle a lot</text>
+<text x="828.0" y="309" class="sans" font-size="15" font-weight="400" fill="#8B949E" text-anchor="start" >the game waits on itself</text>
+<rect x="1072.0" y="196" width="268.0" height="132" fill="none" stroke="#232B36"/>
+<g class="hit" opacity="0" style="animation-delay:9.0s"><rect x="1073.0" y="197" width="266.0" height="130" fill="#E8D44D" fill-opacity=".14"/><rect x="1072.0" y="196" width="4" height="132" fill="#E8D44D"/></g>
+<text x="1096.0" y="230" class="mono" font-size="14" font-weight="400" fill="#8B949E" text-anchor="start" >10</text>
+<text x="1096.0" y="262" class="sans" font-size="22" font-weight="600" fill="#E8D44D" text-anchor="start" >Stutters</text>
+<text x="1096.0" y="288" class="sans" font-size="15" font-weight="400" fill="#C9D1D9" text-anchor="start" >slowest 1% over 2.5x typical</text>
+<text x="1096.0" y="309" class="sans" font-size="15" font-weight="400" fill="#8B949E" text-anchor="start" >at least 3 in 5 seconds</text>
+<rect x=".5" y=".5" width="1339" height="327" fill="none" stroke="#232B36"/>
+</svg>
