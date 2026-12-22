@@ -95,18 +95,7 @@ If none of the checks match, the verdict is an honest "Not sure yet". The live v
 
 ## How it works
 
-```mermaid
-flowchart LR
-    F["Frame events"] --> A
-    G["Graphics card load"] --> A
-    C["CPU hardware counters"] --> A
-    M["Paging and memory use"] --> A
-    L["RAM latency probe"] --> A
-    A{{"Analysis, once per second"}} --> V["Live verdict"]
-    A --> O["Overlay"]
-    A --> R["Session report"]
-    R --> H["History"]
-```
+<img src="docs/readme/pipeline.svg" alt="Frame events, graphics card load, CPU counters, paging and a RAM latency probe feed the analysis, which drives the live verdict, the overlay and the session report" width="100%">
 
 - **It does not touch the game.** RustyAnalyzer uses system-wide Windows tracing and performance counters. It does not inject code, install hooks or a driver, or read the game's memory. It normally opens no other process at all; if Windows' process list lacks a detail it needs, it may briefly open a process, possibly the game, with limited query-only access. No anti-cheat vendor has reviewed it, so use it at your own risk.
 - **Some numbers are estimates.** Windows has no direct reading of RAM traffic per app, so it is estimated from CPU cache misses. The share of time spent waiting on RAM is approximate too.

@@ -175,8 +175,37 @@ def stutter():
     return svg(h, "Frame time graph with three stutters above the 2.5x line", b, style)
 
 
+# ---------------------------------------------------------------- HOW IT WORKS
+def pipeline():
+    h = 432
+    src = [("Frame events", "when each frame is shown"), ("Graphics card load", "busy time and memory"), ("CPU counters", "work done, cache misses"),
+           ("Paging and memory", "disk swaps, free RAM"), ("RAM latency probe", "delay measured live")]
+    out = [("Live verdict", "what limits you now", CYAN), ("Overlay", "on top of the game", GREEN), ("Session report", "saved to History", ORANGE)]
+    bw, bh, mid, cx, cw = 290, 54, 248, 530, 280
+    b = heading("how it works", "once per second")
+    boxes = []
+    for i, (name, note) in enumerate(src):
+        y = 84 + i * 68
+        c = y + bh / 2
+        d = f"M{32 + bw} {c} H400 C460 {c} 460 {mid} {cx} {mid}"
+        b += [f'<path class="trace" d="{d}"/>', f'<path class="spark" d="{d}" style="animation-duration:1.8s;animation-delay:-{i * .37:.2f}s"/>']
+        boxes += [f'<rect x="32" y="{y}" width="{bw}" height="{bh}" rx="8" fill="{PANEL}" stroke="{CYAN_DIM}"/>', text(50, y + 23, name, 17, TEXT, weight=600), text(50, y + 43, note, 14, MUTED)]
+    for i, (name, note, col) in enumerate(out):
+        y = 118 + i * 103
+        c, x = y + bh / 2, W - 32 - bw
+        d = f"M{cx + cw} {mid} C880 {mid} 880 {c} 940 {c} H{x}"
+        b += [f'<path class="trace" d="{d}"/>', f'<path class="spark" d="{d}" style="stroke:{col};animation-duration:1.8s;animation-delay:-{i * .6:.1f}s"/>']
+        boxes += [f'<rect x="{x}" y="{y}" width="{bw}" height="{bh}" rx="8" fill="{PANEL}" stroke="{col}" stroke-opacity=".7"/>', text(x + 18, y + 23, name, 17, col, weight=600), text(x + 18, y + 43, note, 14, MUTED)]
+    boxes += [f'<rect x="{cx}" y="{mid - 62}" width="{cw}" height="124" rx="12" fill="{PANEL}" stroke="{CYAN}" stroke-width="2"/>',
+              f'<circle class="led" cx="{cx + cw - 22}" cy="{mid - 40}" r="5" fill="{CYAN}"/>',
+              text(cx + cw / 2, mid - 8, "Analysis", 28, TEXT, weight=700, anchor="middle"), text(cx + cw / 2, mid + 22, "ten checks, then smoothing", 15, MUTED, anchor="middle")]
+    return svg(h, "Five data sources feed the analysis, which drives the live verdict, overlay and session report", b + boxes, """  .led { animation: pulse 1s ease-in-out infinite; }
+  .spark { stroke-dasharray: 22 178; animation-name: hop; }
+  @keyframes hop { from { stroke-dashoffset: 200 } to { stroke-dashoffset: 0 } }""")
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    for name, content in {"header.svg": header(), "decision.svg": decision(), "stutter.svg": stutter()}.items():
+    for name, content in {"header.svg": header(), "decision.svg": decision(), "stutter.svg": stutter(), "pipeline.svg": pipeline()}.items():
         (OUT / name).write_text(content, encoding="utf-8", newline="\n")
         print("wrote", name, len(content), "bytes")
