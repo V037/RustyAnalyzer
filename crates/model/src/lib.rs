@@ -89,8 +89,6 @@ pub struct ProcKey {
 pub struct ProcessMem {
     pub key: ProcKey,
     pub name: String,
-    /// Full image path if available.
-    pub exe_path: Option<String>,
     pub working_set: u64,
     pub private_bytes: u64,
     pub peak_working_set: u64,

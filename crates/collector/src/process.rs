@@ -2,11 +2,7 @@ use model::{ProcKey, ProcessMem};
 use std::collections::HashMap;
 use std::time::Instant;
 use windows::Wdk::System::SystemInformation::{NtQuerySystemInformation, SYSTEM_INFORMATION_CLASS};
-use windows::Win32::Foundation::{CloseHandle, STATUS_BUFFER_OVERFLOW, STATUS_BUFFER_TOO_SMALL, STATUS_INFO_LENGTH_MISMATCH};
-use windows::Win32::System::Threading::{
-    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
-};
-use windows::core::PWSTR;
+use windows::Win32::Foundation::{STATUS_BUFFER_OVERFLOW, STATUS_BUFFER_TOO_SMALL, STATUS_INFO_LENGTH_MISMATCH};
 
 const SYSTEM_PROCESS_INFORMATION_CLASS: SYSTEM_INFORMATION_CLASS = SYSTEM_INFORMATION_CLASS(5);
 
@@ -36,7 +32,6 @@ struct Prev {
 pub struct ProcessSampler {
     prev: HashMap<ProcKey, Prev>,
     prev_at: Option<Instant>,
-    paths: HashMap<ProcKey, Option<String>>,
     buf: Vec<u8>,
     self_cpu: f32,
     self_pid: u32,
@@ -55,24 +50,11 @@ fn rd<T: Copy>(b: &[u8], off: usize) -> T {
     unsafe { std::ptr::read_unaligned(b.as_ptr().add(off) as *const T) }
 }
 
-fn query_path(pid: u32) -> Option<String> {
-    unsafe {
-        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let mut buf = vec![0u16; 1024];
-        let mut len = buf.len() as u32;
-        let r = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len);
-        let _ = CloseHandle(h);
-        r.ok()?;
-        Some(String::from_utf16_lossy(&buf[..len as usize]))
-    }
-}
-
 impl ProcessSampler {
     pub fn new() -> Self {
         Self {
             prev: HashMap::new(),
             prev_at: None,
-            paths: HashMap::new(),
             buf: vec![0u8; 1 << 20],
             self_cpu: 0.0,
             self_pid: std::process::id(),
@@ -179,16 +161,9 @@ impl ProcessSampler {
             }
             next_prev.insert(key, Prev { cpu_time, faults, hard_faults, read_bytes });
 
-            let exe_path = if pid == 0 || pid == 4 {
-                None
-            } else {
-                self.paths.entry(key).or_insert_with(|| query_path(pid)).clone()
-            };
-
             out.push(ProcessMem {
                 key,
                 name,
-                exe_path,
                 working_set: rd::<usize>(e, OFF_WS) as u64,
                 private_bytes: rd::<usize>(e, OFF_PRIVATE) as u64,
                 peak_working_set: rd::<usize>(e, OFF_PEAK_WS) as u64,
@@ -202,7 +177,6 @@ impl ProcessSampler {
             off += next as usize;
         }
         self.self_cpu = self_cpu;
-        self.paths.retain(|k, _| next_prev.contains_key(k));
         self.prev = next_prev;
         self.prev_at = Some(now);
         log::debug!("process sampler: NtQuerySystemInformation {fetch_ms:.2} ms, total {:.2} ms", now.elapsed().as_secs_f64() * 1e3);

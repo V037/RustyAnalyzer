@@ -63,7 +63,7 @@ Run the tests with `cargo test --workspace`.
 ## Good to know
 
 - **Some numbers are estimates.** Windows has no direct reading of RAM traffic per app, so it is estimated from CPU cache misses. The share of time spent waiting on RAM is approximate too.
-- **How it reads games.** It uses system-wide Windows tracing and performance counters. It does not inject code, install hooks or a driver, or read the game's memory. It may open limited, query-only handles to running processes, including the game, to look up names and start times. No anti-cheat vendor has reviewed it, so use it at your own risk.
+- **How it reads games.** It uses system-wide Windows tracing and performance counters. It does not inject code, install hooks or a driver, or read the game's memory. It normally opens no other process at all; if Windows' process list lacks a detail it needs, it may briefly open a process, possibly the game, with limited query-only access. No anti-cheat vendor has reviewed it, so use it at your own risk.
 - **Your data stays local.** Recordings are plain text files in `%LOCALAPPDATA%\RustyAnalyzer\sessions`.
 
 ## Code layout

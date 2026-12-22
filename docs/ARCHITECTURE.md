@@ -67,10 +67,8 @@ impl MemSampler {
 pub struct ProcessSampler { /* previous sample for rates */ }
 impl ProcessSampler {
     pub fn new() -> Self;
-    /// NtQuerySystemInformation(SystemProcessInformation): one call for all processes.
+    /// NtQuerySystemInformation(SystemProcessInformation): one call for all processes, no handles.
     /// key = (UniqueProcessId, CreateTime). Rates computed against the previous call.
-    /// `exe_path` is the exception: it opens each new process once with
-    /// PROCESS_QUERY_LIMITED_INFORMATION (see "Handles and anti-cheat").
     pub fn sample(&mut self) -> Vec<model::ProcessMem>;
     /// CPU % (of one core) used by this process itself since the previous sample.
     pub fn self_cpu_percent(&self) -> f32;
@@ -318,7 +316,5 @@ latency probe + calibration (curve, ceiling, dram ns) ─────┘        
 ## Handles and anti-cheat
 
 - Game data comes from system-wide sources: ETW, PDH and `NtQuerySystemInformation`. The app never reads or writes another process's memory, injects code, installs input hooks or loads a driver, and it does not request `SeDebugPrivilege`.
-- It does open **query-only handles** to other processes, which can include the game. They use `PROCESS_QUERY_LIMITED_INFORMATION` / `THREAD_QUERY_LIMITED_INFORMATION`, which cannot read memory, and are closed at once:
-  - `collector::ProcessSampler` opens each new process once to read its exe path (`ProcessMem::exe_path`).
-  - `pmc` opens a process or thread only as a fallback, when its handle-free lookup has no answer.
+- Process names, start times and thread owners come from `SYSTEM_PROCESS_INFORMATION`, so normally no other process is opened. The one exception is a fallback in `pmc` (`consumer.rs`): when that lookup has no answer, it briefly opens the process or thread, which can be the game's, with `PROCESS_QUERY_LIMITED_INFORMATION` / `THREAD_QUERY_LIMITED_INFORMATION`. Such a **query-only handle** cannot read memory and is closed at once. (The separate `pmc-probe` developer tool also uses such handles, to print process names.)
 - No anti-cheat vendor has reviewed the app.

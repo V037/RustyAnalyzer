@@ -2,8 +2,8 @@
 //! per-second analysis and session recording. The pure helpers at the top are unit-tested; the
 //! stateful `GameState` below glues the samplers and the `analysis` crate together.
 //!
-//! Anti-cheat: only system-wide ETW (frames, PMC), PDH and NtQuerySystemInformation are used; no
-//! handle to the target process is ever opened.
+//! Anti-cheat: only system-wide ETW (frames, PMC), PDH and NtQuerySystemInformation are used here;
+//! see "Handles and anti-cheat" in docs/ARCHITECTURE.md for the one fallback in `pmc`.
 
 use std::collections::HashMap;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};

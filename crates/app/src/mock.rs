@@ -104,7 +104,6 @@ fn specs() -> Vec<Spec> {
 struct MockProc {
     key: ProcKey,
     name: &'static str,
-    exe: String,
     ws: f64,
     ws_target: f64,
     ws_range: (f64, f64),
@@ -431,7 +430,6 @@ fn run(tx: crossbeam_channel::Sender<Snapshot>, repaint: Repaint, cmd_rx: Receiv
             procs.push(MockProc {
                 key: ProcKey { pid, create_time: 133_800_000_000_000_000 + pid as u64 * 10_000_000 },
                 name: sp.name,
-                exe: format!("C:\\Program Files\\{}\\{}", sp.name.trim_end_matches(".exe"), sp.name),
                 ws,
                 ws_target: ws,
                 ws_range: (sp.ws_mb.0 * MIB, sp.ws_mb.1 * MIB),
@@ -588,7 +586,6 @@ fn run(tx: crossbeam_channel::Sender<Snapshot>, repaint: Repaint, cmd_rx: Receiv
                 mem: ProcessMem {
                     key: p.key,
                     name: p.name.to_string(),
-                    exe_path: Some(p.exe.clone()),
                     working_set: p.ws as u64,
                     private_bytes: (p.ws * p.private_ratio) as u64,
                     peak_working_set: p.peak as u64,

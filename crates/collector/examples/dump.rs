@@ -48,11 +48,9 @@ fn main() {
     let mut p = ps.sample();
     println!("{} processes, self cpu {:.1}%", p.len(), ps.self_cpu_percent());
     p.sort_by_key(|x| std::cmp::Reverse(x.working_set));
-    println!("{:>6} {:<28} {:>10} {:>10} {:>10} {:>9} {:>6}  path", "pid", "name", "WS MiB", "priv MiB", "peak MiB", "pf/s", "cpu%");
+    println!("{:>6} {:<28} {:>10} {:>10} {:>10} {:>9} {:>6}", "pid", "name", "WS MiB", "priv MiB", "peak MiB", "pf/s", "cpu%");
     for x in p.iter().take(20) {
-        println!("{:>6} {:<28} {:>10} {:>10} {:>10} {:>9.1} {:>6.1}  {}", x.key.pid, x.name, mb(x.working_set), mb(x.private_bytes),
-            mb(x.peak_working_set), x.page_faults_per_sec, x.cpu_percent, x.exe_path.as_deref().unwrap_or("-"));
+        println!("{:>6} {:<28} {:>10} {:>10} {:>10} {:>9.1} {:>6.1}", x.key.pid, x.name, mb(x.working_set), mb(x.private_bytes),
+            mb(x.peak_working_set), x.page_faults_per_sec, x.cpu_percent);
     }
-    let with_path = p.iter().filter(|x| x.exe_path.is_some()).count();
-    println!("exe_path resolved for {with_path}/{}", p.len());
 }
